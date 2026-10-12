@@ -4181,7 +4181,7 @@ mataKanan.setAttribute(
 }
 
 /* =========================================
-   FINANCE CALCULATOR FULL FINAL
+   FINANCE CALCULATOR FULL JS + RUPIAH
 ========================================= */
 
 /* =========================
@@ -4215,7 +4215,7 @@ function loadFinanceHistory() {
         ? JSON.parse(saved)
         : [];
 
-  } catch (err) {
+  } catch {
 
     financeCalcHistory = [];
   }
@@ -4238,7 +4238,7 @@ function saveFinanceHistory() {
 }
 
 /* =========================
-   CLEAN HISTORY > 7 HARI
+   CLEAN > 7 HARI
 ========================= */
 
 function cleanOldFinanceHistory() {
@@ -4254,12 +4254,22 @@ function cleanOldFinanceHistory() {
       const age =
         now - item.createdAt;
 
-      // 7 hari
       return age <
         7 * 24 * 60 * 60 * 1000;
     });
 
   saveFinanceHistory();
+}
+
+/* =========================
+   FORMAT RUPIAH
+========================= */
+
+function formatRupiah(num) {
+
+  return " " +
+    Number(num)
+    .toLocaleString("id-ID");
 }
 
 /* =========================
@@ -4282,45 +4292,62 @@ function () {
 };
 
 /* =========================
+   MINIMIZE MODE
+========================= */
+
+window.toggleFinanceCalcMini =
+function () {
+
+  const box =
+    document.getElementById(
+      "financeCalcBox"
+    );
+
+  if (!box) return;
+
+  box.classList.toggle(
+    "minimized"
+  );
+};
+
+/* =========================
    INPUT
 ========================= */
 
 window.financeCalcInput =
-function (value) {
+function(value){
 
   const display =
     document.getElementById(
       "financeCalcDisplay"
     );
 
-  if (!display) return;
+  if(!display) return;
 
-  // reset kalau error
-  if (
+  // reset error
+  if(
     display.value === "Error"
-  ) {
-
+  ){
     display.value = "";
   }
 
-  display.value += value;
-};
+  // ambil angka asli
+  let raw =
+    display.value
+      .replace(/Rp/g,"")
+      .replace(/\s/g,"")
+      .replace(/\./g,"");
 
-/* =========================
-   CLEAR
-========================= */
+  raw += value;
 
-window.financeCalcClear =
-function () {
+  // kosong
+  if(!raw){
+    display.value = "";
+    return;
+  }
 
-  const display =
-    document.getElementById(
-      "financeCalcDisplay"
-    );
-
-  if (!display) return;
-
-  display.value = "";
+  display.value =
+    formatRupiah(raw);
 };
 
 /* =========================
@@ -4328,17 +4355,47 @@ function () {
 ========================= */
 
 window.financeCalcBackspace =
-function () {
+function(){
 
   const display =
     document.getElementById(
       "financeCalcDisplay"
     );
 
-  if (!display) return;
+  if(!display) return;
+
+  let raw =
+    display.value
+      .replace(/Rp/g,"")
+      .replace(/\s/g,"")
+      .replace(/\./g,"");
+
+  raw = raw.slice(0,-1);
+
+  if(!raw){
+    display.value = "";
+    return;
+  }
 
   display.value =
-    display.value.slice(0, -1);
+    formatRupiah(raw);
+};
+
+/* =========================
+   CLEAR
+========================= */
+
+window.financeCalcClear =
+function(){
+
+  const display =
+    document.getElementById(
+      "financeCalcDisplay"
+    );
+
+  if(!display) return;
+
+  display.value = "";
 };
 
 /* =========================
@@ -4346,35 +4403,37 @@ function () {
 ========================= */
 
 window.financeCalculate =
-function () {
+function(){
 
   const display =
     document.getElementById(
       "financeCalcDisplay"
     );
 
-  if (!display) return;
+  if(!display) return;
 
-  try {
+  try{
 
-    const expression =
-      display.value;
-
-    // kosong jangan hitung
-    if (!expression) return;
+    const raw =
+      display.value
+        .replace(/Rp/g,"")
+        .replace(/\s/g,"")
+        .replace(/\./g,"");
 
     const result =
-      eval(expression);
+      Number(raw);
 
-    // tampilkan hasil
-    display.value = result;
+    display.value =
+      formatRupiah(result);
 
-    // simpan history terbaru
+    // SAVE HISTORY
     financeCalcHistory.unshift({
 
-      expression,
+      expression:
+        formatRupiah(raw),
 
-      result,
+      result:
+        formatRupiah(result),
 
       time:
         new Date()
@@ -4390,21 +4449,18 @@ function () {
         Date.now()
     });
 
-    // max 20 history
-    if (
+    // max history
+    if(
       financeCalcHistory.length > 20
-    ) {
-
+    ){
       financeCalcHistory.pop();
     }
 
-    // save
     saveFinanceHistory();
 
-    // render
     renderFinanceCalcHistory();
 
-  } catch (err) {
+  }catch{
 
     display.value = "Error";
   }
@@ -4484,21 +4540,25 @@ document.addEventListener(
 
     if (!display) return;
 
-    // angka/operator
+    // angka
     if (
-      /[0-9+\-*/.]/.test(e.key)
+      /[0-9]/.test(e.key)
     ) {
 
-      display.value += e.key;
+      financeCalcInput(
+        e.key
+      );
     }
 
-    // ENTER
-    if (e.key === "Enter") {
+    // enter
+    if (
+      e.key === "Enter"
+    ) {
 
       financeCalculate();
     }
 
-    // BACKSPACE
+    // backspace
     if (
       e.key === "Backspace"
     ) {
@@ -4506,7 +4566,7 @@ document.addEventListener(
       financeCalcBackspace();
     }
 
-    // ESC
+    // escape
     if (
       e.key === "Escape"
     ) {
@@ -4524,17 +4584,13 @@ window.addEventListener(
   "load",
   () => {
 
-    // load localstorage
     loadFinanceHistory();
 
-    // hapus yg >7 hari
     cleanOldFinanceHistory();
 
-    // render history
     renderFinanceCalcHistory();
   }
 );
-
 /* =========================
    MINIMIZE MODE
 ========================= */
@@ -4553,3 +4609,697 @@ function () {
     "minimized"
   );
 };
+
+let financeBackspaceHold;
+
+document.addEventListener(
+  "DOMContentLoaded",
+  () => {
+
+    const backspaceBtn =
+      document.querySelector(
+        ".finance-calc-backspace"
+      );
+
+    if(!backspaceBtn) return;
+
+    // HOLD START
+    backspaceBtn.addEventListener(
+      "pointerdown",
+      () => {
+
+        financeBackspaceHold =
+          setTimeout(() => {
+
+            financeCalcClear();
+
+          }, 600);
+      }
+    );
+
+    // RELEASE
+    backspaceBtn.addEventListener(
+      "pointerup",
+      () => {
+
+        clearTimeout(
+          financeBackspaceHold
+        );
+      }
+    );
+
+    // CANCEL
+    backspaceBtn.addEventListener(
+      "pointerleave",
+      () => {
+
+        clearTimeout(
+          financeBackspaceHold
+        );
+      }
+    );
+
+  }
+);
+
+
+/* ============================================
+   HEALTHY ROUTINE + SUCCESS CALENDAR
+   Firebase Firestore + localStorage backup
+   Collection: healthy_routine
+============================================ */
+
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const STORAGE_KEY = "healthyRoutine_v1";
+  const COLLECTION = "healthy_routine";
+
+  let todayKey = "";
+  let todayData = { checked: {}, finished: false };
+  let history = {};
+  let calendarDate = new Date();
+  let busy = false;
+  let initialized = false;
+
+  // ==========================================
+  // JADWAL RUTINITAS
+  // ==========================================
+
+  const workdaySchedule = [
+    {
+      group: "🌤️ Rutinitas Pagi",
+      tasks: [
+        ["06.00–06.05", "Bangun tidur dan merapikan tempat tidur"],
+        ["06.05–06.10", "Minum air putih sesuai kebutuhan"],
+        ["06.10–06.20", "Peregangan ringan"],
+        ["06.20–06.40", "Mandi dan perawatan diri"],
+        ["06.40–06.50", "Sarapan bergizi"],
+        ["06.50–07.00", "Bersiap berangkat kerja"]
+      ]
+    },
+    {
+      group: "💼 Saat Bekerja",
+      tasks: [
+        ["09.30", "Istirahat sejenak dan bergerak ringan"],
+        ["12.00–12.30", "Makan siang dengan tenang"],
+        ["15.00", "Istirahat dan camilan jika lapar"],
+        ["Sepanjang hari", "Minum air secara teratur sesuai kebutuhan"]
+      ]
+    },
+    {
+      group: "🌷 Sore dan Malam",
+      tasks: [
+        ["17.00–18.00", "Perjalanan pulang dan beristirahat"],
+        ["18.00–18.30", "Makan malam bergizi"],
+        ["18.30–19.00", "Latihan ringan sesuai jadwal hari ini"],
+        ["19.00–20.30", "Waktu santai dan kegiatan pribadi"],
+        ["20.30–20.45", "Perawatan diri dan menyikat gigi"],
+        ["20.45–21.15", "Relaksasi dan persiapan tidur"],
+        ["21.15–21.30", "Mulai tidur agar tubuh cukup istirahat"]
+      ]
+    }
+  ];
+
+  const sundaySchedule = [
+    {
+      group: "☀️ Minggu yang Santai",
+      tasks: [
+        ["07.00–07.15", "Bangun santai dan minum air"],
+        ["07.15–07.25", "Peregangan ringan"],
+        ["07.30–08.00", "Sarapan bergizi"],
+        ["08.00–08.30", "Jalan santai sesuai kemampuan"],
+        ["09.00–11.30", "Waktu bebas dan kegiatan pribadi"]
+      ]
+    },
+    {
+      group: "🌸 Isi Energi Kembali",
+      tasks: [
+        ["12.00–13.00", "Makan siang dan istirahat"],
+        ["13.00–15.00", "Waktu santai atau tidur siang"],
+        ["15.30–16.00", "Peregangan atau aktivitas menyenangkan"],
+        ["18.00–18.30", "Makan malam"],
+        ["20.30–20.45", "Perawatan diri dan menyikat gigi"],
+        ["21.00–21.30", "Relaksasi dan persiapan tidur"]
+      ]
+    }
+  ];
+
+  // ==========================================
+  // TANGGAL DAN JADWAL
+  // ==========================================
+
+  function dateKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function scheduleFor(date = new Date()) {
+    const sunday = date.getDay() === 0;
+
+    // Salin jadwal agar perubahan tidak mengubah jadwal asli.
+    const groups = JSON.parse(JSON.stringify(
+      sunday ? sundaySchedule : workdaySchedule
+    ));
+
+    if (!sunday) {
+      const exercise = groups[2].tasks.find(
+        task => task[1].startsWith("Latihan ringan")
+      );
+
+      if (exercise) {
+        if ([1, 3, 5].includes(date.getDay())) {
+          exercise[1] = "Latihan kekuatan ringan 20–30 menit";
+          exercise[2] =
+            "Contoh: squat ke kursi, glute bridge, wall push-up dan bird-dog. Sesuaikan kemampuan.";
+        } else {
+          exercise[1] = "Jalan ringan atau peregangan 10–20 menit";
+          exercise[2] =
+            "Hari pemulihan, tidak perlu memaksakan latihan.";
+        }
+      }
+    }
+
+    return { sunday, groups };
+  }
+
+  function taskCount(date = new Date()) {
+    return scheduleFor(date).groups.reduce(
+      (total, group) => total + group.tasks.length,
+      0
+    );
+  }
+
+  function countChecked(data, date) {
+    let index = 0;
+    let count = 0;
+
+    scheduleFor(date).groups.forEach(group => {
+      group.tasks.forEach(() => {
+        if (data?.checked?.[`healthy-task-${index}`]) {
+          count++;
+        }
+        index++;
+      });
+    });
+
+    return count;
+  }
+
+  function isSuccess(data, date) {
+    return data?.finished === true &&
+      countChecked(data, date) === taskCount(date) &&
+      taskCount(date) > 0;
+  }
+
+  function formatToday() {
+    return new Intl.DateTimeFormat("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    }).format(new Date());
+  }
+
+  // ==========================================
+  // LOCAL BACKUP
+  // ==========================================
+
+  function readLocal() {
+    try {
+      return JSON.parse(
+        localStorage.getItem(STORAGE_KEY) || "{}"
+      );
+    } catch (error) {
+      console.warn("Gagal membaca backup lokal:", error);
+      return {};
+    }
+  }
+
+  function saveLocal(key, data) {
+    try {
+      const all = readLocal();
+      all[key] = data;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+    } catch (error) {
+      console.warn("Gagal menyimpan backup lokal:", error);
+    }
+  }
+
+  // ==========================================
+  // FIREBASE
+  // ==========================================
+
+  function firebaseReady() {
+    return !!(
+      window.db &&
+      window.fb &&
+      window.fb.doc &&
+      window.fb.setDoc &&
+      window.fb.getDocs &&
+      window.fb.collection
+    );
+  }
+
+  async function getFirestoreHistory() {
+    if (!firebaseReady()) {
+      throw new Error("Firebase belum siap.");
+    }
+
+    const snapshot = await window.fb.getDocs(
+      window.fb.collection(window.db, COLLECTION)
+    );
+
+    const result = {};
+
+    snapshot.forEach(item => {
+      result[item.id] = item.data();
+    });
+
+    return result;
+  }
+
+  async function saveFirestoreDay(key, data) {
+    if (!firebaseReady()) {
+      throw new Error("Firebase belum siap.");
+    }
+
+    const record = {
+      date: key,
+      checked: data.checked || {},
+      finished: !!data.finished,
+      updatedAt: new Date().toISOString()
+    };
+
+    await window.fb.setDoc(
+      window.fb.doc(window.db, COLLECTION, key),
+      record,
+      { merge: true }
+    );
+
+    history[key] = record;
+  }
+
+  async function loadToday() {
+    todayKey = dateKey();
+
+    const local = readLocal();
+    const localData = local[todayKey] || {
+      checked: {},
+      finished: false
+    };
+
+    history = await getFirestoreHistory();
+
+    // Jika data tanggal ini belum ada di Firestore,
+    // gunakan backup lokal lalu migrasikan ke Firestore.
+    if (!history[todayKey]) {
+      todayData = {
+        checked: localData.checked || {},
+        finished: !!localData.finished
+      };
+
+      await saveFirestoreDay(todayKey, todayData);
+    } else {
+      const cloudData = history[todayKey];
+
+      todayData = {
+        checked: cloudData.checked || {},
+        finished: !!cloudData.finished
+      };
+
+      saveLocal(todayKey, todayData);
+    }
+  }
+
+  // ==========================================
+  // RENDER CHECKLIST
+  // ==========================================
+
+  function renderSchedule() {
+    const list = $("healthyScheduleList");
+    if (!list) return;
+
+    const { sunday, groups } = scheduleFor(new Date());
+
+    $("healthyDate").textContent = formatToday();
+
+    $("healthyDayBadge").textContent = sunday
+      ? "🌼 Hari Minggu • Libur"
+      : "🌷 Senin–Sabtu • Hari Kerja";
+
+    $("healthyScheduleTitle").textContent = sunday
+      ? "Rutinitas Hari Libur"
+      : "Rutinitas Hari Kerja";
+
+    let html = "";
+    let index = 0;
+
+    groups.forEach(group => {
+      html += `
+        <div class="healthy-task-group">
+          <h3>${group.group}</h3>
+        </div>
+      `;
+
+      group.tasks.forEach(task => {
+        const id = `healthy-task-${index}`;
+        const checked = !!todayData.checked[id];
+
+        html += `
+          <label class="healthy-task" for="${id}">
+            <input
+              type="checkbox"
+              id="${id}"
+              data-healthy-task="${id}"
+              ${checked ? "checked" : ""}
+              ${todayData.finished ? "disabled" : ""}
+            >
+
+            <span class="healthy-task-copy">
+              <span class="healthy-task-time">${task[0]}</span>
+              <span class="healthy-task-name">${task[1]}</span>
+              ${task[2]
+                ? `<span class="healthy-task-note">${task[2]}</span>`
+                : ""}
+            </span>
+          </label>
+        `;
+
+        index++;
+      });
+    });
+
+    list.innerHTML = html;
+    updateProgress();
+  }
+
+  function updateProgress() {
+    const list = $("healthyScheduleList");
+    if (!list) return;
+
+    const inputs = [
+      ...list.querySelectorAll("input[data-healthy-task]")
+    ];
+
+    const checked = inputs.filter(input => input.checked).length;
+    const total = inputs.length;
+    const percent = total
+      ? Math.round(checked / total * 100)
+      : 0;
+
+    $("healthyProgressText").textContent =
+      `${checked} / ${total} kegiatan`;
+
+    $("healthyProgressPercent").textContent = `${percent}%`;
+    $("healthyProgressBar").style.width = `${percent}%`;
+
+    $("healthyProgressMessage").textContent =
+      percent === 100
+        ? "Luar biasa! Semua kegiatan sudah dicentang. ♡"
+        : checked === 0
+          ? "Yuk, mulai hari ini dengan semangat! 🌷"
+          : "Bagus! Sedikit demi sedikit, lanjutkan ya. 💗";
+
+    const button = $("healthyFinishBtn");
+    button.disabled =
+      total === 0 ||
+      checked !== total ||
+      todayData.finished ||
+      busy;
+
+    button.innerHTML = todayData.finished
+      ? "♡ Hari Ini Sudah Selesai"
+      : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+          <path d="m5 12 4 4L19 6"
+            stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg> Selesaikan Hari Ini`;
+
+    $("healthyCompleteMessage").style.display =
+      todayData.finished ? "block" : "none";
+  }
+
+  async function handleCheck(event) {
+    const input = event.target.closest(
+      "input[data-healthy-task]"
+    );
+
+    if (!input || busy || todayData.finished) return;
+
+    todayData.checked[input.dataset.healthyTask] = input.checked;
+    saveLocal(todayKey, todayData);
+
+    updateProgress();
+
+    busy = true;
+    updateProgress();
+
+    try {
+      await saveFirestoreDay(todayKey, todayData);
+      renderCalendar();
+      setCalendarStatus("Progres berhasil disimpan ke Firestore ♡");
+    } catch (error) {
+      console.error("Gagal menyimpan checklist:", error);
+      setCalendarStatus(
+        "Gagal menyimpan ke Firestore. Periksa koneksi dan Firestore Rules."
+      );
+    } finally {
+      busy = false;
+      updateProgress();
+    }
+  }
+
+  async function finishToday() {
+    if (busy) return;
+
+    const inputs = [
+      ...$("healthyScheduleList").querySelectorAll(
+        "input[data-healthy-task]"
+      )
+    ];
+
+    if (!inputs.length || !inputs.every(input => input.checked)) {
+      return;
+    }
+
+    busy = true;
+    todayData.finished = true;
+    saveLocal(todayKey, todayData);
+    updateProgress();
+
+    try {
+      await saveFirestoreDay(todayKey, todayData);
+      renderSchedule();
+      renderCalendar();
+      setCalendarStatus("Yeay! Hari ini sukses dan sudah tersimpan ♡");
+    } catch (error) {
+      todayData.finished = false;
+      saveLocal(todayKey, todayData);
+
+      console.error("Gagal menyelesaikan hari:", error);
+      setCalendarStatus(
+        "Hari belum tersimpan ke Firestore. Periksa koneksi, lalu coba lagi."
+      );
+    } finally {
+      busy = false;
+      updateProgress();
+    }
+  }
+
+  // ==========================================
+  // RENDER KALENDER BULANAN
+  // ==========================================
+
+  function renderCalendar() {
+    const grid = $("healthyCalendarGrid");
+    if (!grid) return;
+
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth();
+
+    $("healthyCalendarMonth").textContent =
+      new Intl.DateTimeFormat("id-ID", {
+        month: "long",
+        year: "numeric"
+      }).format(calendarDate);
+
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const today = dateKey();
+
+    let html = "";
+    let successCount = 0;
+
+    for (let i = 0; i < firstWeekday; i++) {
+      html += `
+        <div class="healthy-calendar-day is-empty"
+          aria-hidden="true"></div>
+      `;
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(year, month, day);
+      const key = dateKey(date);
+      const success = isSuccess(history[key], date);
+      const isToday = key === today;
+
+      if (success) successCount++;
+
+      html += `
+        <div
+          class="healthy-calendar-day
+            ${success ? "is-success" : ""}
+            ${isToday ? "is-today" : ""}"
+          title="${success ? "Hari sukses!" : key}"
+          aria-label="${key}${success ? ", hari sukses" : ""}"
+        >
+          <span>${day}</span>
+          ${success
+            ? '<span class="healthy-day-check">✓</span>'
+            : ""}
+        </div>
+      `;
+    }
+
+    grid.innerHTML = html;
+
+    $("healthyCalendarStatus").textContent =
+      `${successCount} hari sukses pada bulan ini. ` +
+      (successCount
+        ? "Pertahankan kebiasaan baikmu! 💗"
+        : "Ayo kumpulkan centang pertamamu! 🌷");
+  }
+
+  function setCalendarStatus(message) {
+    const status = $("healthyCalendarStatus");
+    if (status) status.textContent = message;
+  }
+
+  async function changeMonth(offset) {
+    const now = new Date();
+    const next = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth() + offset,
+      1
+    );
+
+    // Jangan izinkan pindah ke bulan yang belum tiba.
+    if (
+      next.getFullYear() > now.getFullYear() ||
+      (next.getFullYear() === now.getFullYear() &&
+       next.getMonth() > now.getMonth())
+    ) {
+      return;
+    }
+
+    calendarDate = next;
+
+    try {
+      setCalendarStatus("Memuat riwayat kalender...");
+      history = await getFirestoreHistory();
+      renderCalendar();
+    } catch (error) {
+      console.error("Gagal memuat kalender:", error);
+      setCalendarStatus(
+        "Riwayat tidak dapat dimuat. Periksa koneksi dan Firestore Rules."
+      );
+    }
+  }
+
+  // ==========================================
+  // INISIALISASI
+  // ==========================================
+
+  async function init() {
+    if (initialized || !$("page-sehat")) return;
+    initialized = true;
+
+    if (!firebaseReady()) {
+      $("healthyCalendarMonth").textContent = "Firebase belum siap";
+      setCalendarStatus(
+        "Firebase belum tersedia. Pastikan script Firebase selesai dimuat."
+      );
+      initialized = false;
+      return;
+    }
+
+    $("healthyCalendarMonth").textContent = "Memuat kalender...";
+    setCalendarStatus("Menghubungkan ke Firestore...");
+
+    try {
+      await loadToday();
+
+      renderSchedule();
+      renderCalendar();
+
+      $("healthyScheduleList").addEventListener(
+        "change",
+        handleCheck
+      );
+
+      $("healthyFinishBtn").addEventListener(
+        "click",
+        finishToday
+      );
+
+      $("healthyPrevMonth").addEventListener(
+        "click",
+        () => changeMonth(-1)
+      );
+
+      $("healthyNextMonth").addEventListener(
+        "click",
+        () => changeMonth(1)
+      );
+
+      document.addEventListener("visibilitychange", async () => {
+        if (document.hidden) return;
+
+        const currentKey = dateKey();
+
+        try {
+          if (currentKey !== todayKey) {
+            await loadToday();
+            renderSchedule();
+          } else {
+            history = await getFirestoreHistory();
+          }
+
+          renderCalendar();
+        } catch (error) {
+          console.error("Gagal menyegarkan Healthy Routine:", error);
+        }
+      });
+
+      console.log("Healthy Routine + Calendar siap.");
+    } catch (error) {
+      console.error("Healthy Routine gagal dimuat:", error);
+
+      $("healthyCalendarMonth").textContent = "Gagal memuat";
+      setCalendarStatus(
+        "Gagal mengambil data Firestore. Pastikan Firestore aktif dan Rules mengizinkan akses."
+      );
+
+      // Izinkan mencoba lagi setelah Firebase atau koneksi pulih.
+      initialized = false;
+    }
+  }
+
+  function start() {
+    if (firebaseReady()) {
+      init();
+    } else {
+      window.addEventListener("firebase-ready", init, { once: true });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();

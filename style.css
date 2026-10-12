@@ -652,187 +652,6 @@ td button {
   }
 }
 
-/* ==========================
-   TAGIHAN BOX
-========================== */
-.tagihan-box {
-  margin-top: 20px;
-  padding: 15px;
-  background: #1e293b;
-  border-radius: 15px;
-  color: white;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
-  border: 1px solid #334155;
-}
-
-/* title */
-.tagihan-box h3 {
-  margin-bottom: 10px;
-  font-size: 14px;
-}
-
-/* input */
-.tagihan-box input {
-  width: 100%;
-  margin-bottom: 8px;
-  padding: 10px;
-  border-radius: 10px;
-  border: none;
-  background: #334155;
-  color: white;
-  font-size: 13px;
-}
-
-.tagihan-box input:focus {
-  outline: 2px solid #3b82f6;
-}
-
-/* button */
-.tagihan-box button {
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  color: white;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-/* ==========================
-   STICKY CONTAINER
-========================== */
-.note-container {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-
-  max-height: 260px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 5px;
-}
-
-/* ==========================
-   STICKY NOTE
-========================== */
-.note {
-  width: 48%;
-  min-height: 90px;
-
-  background: #fef08a;
-  color: #111;
-
-  padding: 12px;
-  border-radius: 12px;
-
-  font-size: 13px;
-
-  box-shadow: 0 6px 15px rgba(0,0,0,0.25);
-
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-
-  transform: rotate(-1deg);
-  transition: all 0.2s ease;
-}
-
-/* hover */
-.note:hover {
-  transform: rotate(0deg) scale(1.03);
-}
-
-/* title */
-.note-title {
-  font-weight: bold;
-  margin-bottom: 5px;
-}
-
-/* date */
-.note-date {
-  font-size: 12px;
-  margin-bottom: 8px;
-}
-
-/* action */
-.note-action {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-/* checkbox */
-.note input[type="checkbox"] {
-  transform: scale(1.1);
-  cursor: pointer;
-}
-
-/* delete button */
-.note button {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-/* ==========================
-   VARIASI WARNA (BIAR HIDUP)
-========================== */
-.note:nth-child(2n) { background: #bae6fd; }
-.note:nth-child(3n) { background: #bbf7d0; }
-.note:nth-child(4n) { background: #fecaca; }
-
-/* ==========================
-   TELAT (OVERDUE)
-========================== */
-.note.danger {
-  background: #ef4444;
-  color: white;
-}
-
-/* ==========================
-   DONE NOTE
-========================== */
-.note.done {
-  background: #334155;
-  color: #94a3b8;
-  
-}
-
-/* ==========================
-   HISTORY (KECIL)
-========================== */
-.note-container.small .note {
-  width: 100%;
-  transform: none;
-}
-
-/* ==========================
-   SCROLLBAR
-========================== */
-.note-container::-webkit-scrollbar {
-  width: 4px;
-}
-
-.note-container::-webkit-scrollbar-thumb {
-  background: #475569;
-  border-radius: 10px;
-}
-
-/* ==========================
-   RESPONSIVE
-========================== */
-@media (max-width: 480px) {
-  .note {
-    width: 100%;
-    transform: none;
-  }
-
-  .note-container {
-    max-height: 200px;
-  }
-}
 
 /* ==========================
    BOTTOM NAV (DANA STYLE)
@@ -3073,5 +2892,655 @@ td button {
     font-size:13px;
 
     padding:11px 14px;
+  }
+}
+/* ==========================
+   NO HOLD BLOCK
+========================== */
+
+.finance-calc-backspace{
+
+  -webkit-user-select:none;
+  user-select:none;
+
+  -webkit-touch-callout:none;
+
+  -webkit-tap-highlight-color:
+  transparent;
+
+  touch-action:manipulation;
+}
+
+/* ==================================
+   HEALTHY ROUTINE — NAVY DUITT DUITT
+================================== */
+
+#page-sehat {
+  background: #0f172a;
+  color: #f1f5f9;
+  min-height: 100vh;
+  padding-bottom: 110px;
+  overflow-x: hidden;
+}
+
+#page-sehat .healthy-page {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 22px 16px;
+  font-family: inherit;
+}
+
+/* HEADER */
+#page-sehat .healthy-header {
+  text-align: center;
+  padding: 12px 5px 24px;
+}
+
+#page-sehat .healthy-header-icon {
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 14px;
+  border-radius: 24px;
+  display: grid;
+  place-items: center;
+  color: #93c5fd;
+  background: #26364b;
+  box-shadow: 0 8px 22px #00000030;
+}
+
+#page-sehat .healthy-eyebrow,
+#page-sehat .healthy-small-label {
+  color: #93c5fd;
+  font-size: 10px;
+  letter-spacing: 2px;
+  font-weight: 800;
+}
+
+#page-sehat .healthy-header h1 {
+  margin: 8px 0;
+  color: #f8fafc;
+  font-family: Georgia, serif;
+  font-size: clamp(27px, 7vw, 36px);
+}
+
+#page-sehat .healthy-subtitle {
+  margin: 7px 0 16px;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+#page-sehat .healthy-date {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  color: #e2e8f0;
+}
+
+#page-sehat .healthy-day-badge {
+  display: inline-block;
+  padding: 7px 14px;
+  border-radius: 30px;
+  color: #bfdbfe;
+  background: #26364b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* CARD */
+#page-sehat .healthy-progress-card,
+#page-sehat .healthy-schedule-card,
+#page-sehat .healthy-tip-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 24px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 8px 24px #00000015;
+}
+
+/* PROGRESS */
+#page-sehat .healthy-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#page-sehat .healthy-progress-top h2 {
+  font-size: 20px;
+  margin: 8px 0 0;
+  color: #f8fafc;
+}
+
+#page-sehat .healthy-progress-circle {
+  min-width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #334155;
+  color: #93c5fd;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+#page-sehat .healthy-progress-track {
+  height: 9px;
+  border-radius: 20px;
+  background: #0f172a;
+  overflow: hidden;
+  margin-top: 20px;
+}
+
+#page-sehat #healthyProgressBar {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #60a5fa, #818cf8);
+  transition: width .25s ease;
+}
+
+#page-sehat #healthyProgressMessage {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+/* JUDUL JADWAL */
+#page-sehat .healthy-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+#page-sehat .healthy-section-heading h2 {
+  font-size: 19px;
+  margin: 7px 0 0;
+  color: #f1f5f9;
+}
+
+#page-sehat .healthy-flower {
+  font-size: 30px;
+  color: #93c5fd;
+}
+
+/* KELOMPOK AKTIVITAS */
+#page-sehat .healthy-task-group {
+  margin: 18px 0 8px;
+}
+
+#page-sehat .healthy-task-group h3 {
+  color: #93c5fd;
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+/* CHECKLIST */
+#page-sehat .healthy-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 11px;
+  border: 1px solid #334155;
+  background: #263449;
+  border-radius: 15px;
+  margin-bottom: 9px;
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+
+#page-sehat .healthy-task:has(input:checked) {
+  background: #1c3540;
+  border-color: #4ade80;
+}
+
+#page-sehat .healthy-task input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  border: 2px solid #64748b;
+  border-radius: 7px;
+  background: #0f172a;
+  cursor: pointer;
+}
+
+#page-sehat .healthy-task input:checked {
+  background: #4ade80;
+  border-color: #4ade80;
+}
+
+#page-sehat .healthy-task input:checked::after {
+  content: "✓";
+  display: block;
+  color: #0f172a;
+  font-size: 15px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 800;
+}
+
+#page-sehat .healthy-task-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+#page-sehat .healthy-task-time {
+  display: block;
+  font-size: 11px;
+  color: #93c5fd;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+#page-sehat .healthy-task-name {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #f1f5f9;
+  overflow-wrap: anywhere;
+}
+
+#page-sehat .healthy-task-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+#page-sehat .healthy-task:has(input:checked)
+.healthy-task-name {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+/* TOMBOL SELESAI */
+#page-sehat .healthy-finish-btn {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 18px;
+  border: none;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  box-shadow: 0 7px 16px #3b82f630;
+}
+
+#page-sehat .healthy-finish-btn:disabled {
+  background: #334155;
+  color: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* CATATAN BAWAH */
+#page-sehat .healthy-footnote {
+  color: #94a3b8;
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.6;
+  margin: 12px 0 0;
+}
+
+/* PESAN SELESAI */
+#page-sehat .healthy-complete-message {
+  text-align: center;
+  padding: 18px 8px;
+  border-radius: 18px;
+  background: #1c3540;
+  border: 1px solid #365c50;
+  margin-top: 15px;
+}
+
+#page-sehat .healthy-success-icon {
+  font-size: 32px;
+  color: #4ade80;
+}
+
+#page-sehat .healthy-complete-message h3 {
+  margin: 8px 0;
+  color: #86efac;
+}
+
+#page-sehat .healthy-complete-message p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+/* TIPS SEHAT */
+#page-sehat .healthy-tip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  background: #263449;
+}
+
+#page-sehat .healthy-tip-icon {
+  font-size: 24px;
+}
+
+#page-sehat .healthy-tip-card h3 {
+  font-size: 14px;
+  margin: 2px 0 7px;
+  color: #93c5fd;
+}
+
+#page-sehat .healthy-tip-card p {
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 0;
+  color: #cbd5e1;
+}
+
+/* RESPONSIVE */
+@media (max-width: 380px) {
+  #page-sehat .healthy-page {
+    padding: 16px 11px;
+  }
+
+  #page-sehat .healthy-progress-card,
+  #page-sehat .healthy-schedule-card,
+  #page-sehat .healthy-tip-card {
+    padding: 15px;
+  }
+}
+
+
+
+/* ========================================
+   HEALTHY ROUTINE — PASTEL CALENDAR
+======================================== */
+
+.healthy-calendar-card {
+  --cal-pink: #d98eaf;
+  --cal-pink-soft: #fff0f6;
+  --cal-lavender: #f5f0fa;
+  --cal-green: #43866b;
+  --cal-green-soft: #e7f5ec;
+
+  margin-top: 18px;
+  padding: 20px 17px;
+  border: 1px solid rgba(210, 166, 190, 0.2);
+  border-radius: 25px;
+
+  background: var(--healthy-card-bg, var(--card, #fffafc));
+  color: var(--healthy-text, var(--text, #554653));
+
+  box-shadow: 0 8px 28px rgba(111, 75, 101, 0.055);
+  overflow: hidden;
+}
+
+/* HEADER */
+
+.healthy-calendar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.healthy-calendar-heading > div {
+  min-width: 0;
+}
+
+.healthy-calendar-heading > svg {
+  flex-shrink: 0;
+  color: var(--cal-pink);
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 15px;
+  background: var(--cal-pink-soft);
+}
+
+.healthy-calendar-heading h2 {
+  margin: 6px 0 5px;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+}
+
+.healthy-calendar-heading p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  opacity: 0.7;
+}
+
+.healthy-calendar-card .healthy-small-label {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.5px;
+  color: var(--cal-pink);
+}
+
+/* PILIH BULAN */
+
+.healthy-calendar-controls {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 8px;
+  border-radius: 17px;
+  background: var(--cal-lavender);
+}
+
+.healthy-calendar-controls h3 {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 750;
+  text-transform: capitalize;
+}
+
+.healthy-calendar-controls button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(210, 166, 190, 0.2);
+  border-radius: 13px;
+
+  background: rgba(255, 255, 255, 0.85);
+  color: #a65d83;
+
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.healthy-calendar-controls button:active {
+  transform: scale(0.92);
+  background: var(--cal-pink-soft);
+}
+
+/* NAMA HARI */
+
+.healthy-calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.healthy-calendar-weekdays span {
+  padding: 5px 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 650;
+  color: #a28a9d;
+}
+
+.healthy-calendar-weekdays span:first-child {
+  color: #d28aa8;
+}
+
+/* GRID TANGGAL */
+
+.healthy-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px 5px;
+}
+
+.healthy-calendar-day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: 13px;
+
+  background: rgba(244, 238, 245, 0.65);
+  color: var(--healthy-text, #554653);
+
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.healthy-calendar-day.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.healthy-calendar-day:not(.is-empty):active {
+  transform: scale(0.94);
+}
+
+/* TANGGAL HARI INI */
+
+.healthy-calendar-day.is-today {
+  border: 1.5px solid var(--cal-pink);
+  background: var(--cal-pink-soft);
+  color: #a6547d;
+  font-weight: 800;
+}
+
+/* TANGGAL SUKSES */
+
+.healthy-calendar-day.is-success {
+  border-color: #c5e8d2;
+  background: var(--cal-green-soft);
+  color: var(--cal-green);
+  font-weight: 800;
+}
+
+.healthy-calendar-day.is-success.is-today {
+  border: 2px solid var(--cal-green);
+  box-shadow: 0 0 0 2px rgba(67, 134, 107, 0.08);
+}
+
+.healthy-calendar-day .healthy-day-check {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--cal-green);
+}
+
+/* KETERANGAN KALENDER */
+
+.healthy-calendar-status {
+  margin: 17px 0 0;
+  padding: 12px 13px;
+  border: 1px solid rgba(210, 166, 190, 0.15);
+  border-radius: 14px;
+
+  background: #fff7fa;
+  color: #97768b;
+
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.healthy-calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--healthy-text, #776575);
+}
+
+.healthy-legend-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+  border: 1px solid #c5e8d2;
+  border-radius: 8px;
+
+  background: var(--cal-green-soft);
+  color: var(--cal-green);
+
+  font-size: 14px;
+  font-weight: 900;
+}
+
+/* HP LAYAR KECIL */
+
+@media (max-width: 360px) {
+  .healthy-calendar-card {
+    padding: 16px 12px;
+    border-radius: 21px;
+  }
+
+  .healthy-calendar-grid {
+    gap: 6px 3px;
+  }
+
+  .healthy-calendar-day {
+    border-radius: 10px;
+    font-size: 12px;
+  }
+
+  .healthy-calendar-controls {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+    gap: 5px;
+  }
+
+  .healthy-calendar-controls button {
+    width: 34px;
+    height: 34px;
   }
 }
