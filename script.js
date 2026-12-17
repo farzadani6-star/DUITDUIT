@@ -53,6 +53,51 @@ function formatBulanTahun(dateStr) {
   return `${bulan[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+// Tabungan dipisah dari pemasukan & pengeluaran
+function isTabungan(item) {
+  // hanya dari Tabungan Pribadi dan Tabungan Goals
+  return /^(Menabung (sulala|surere)$|Ambil Tabungan (sulala|surere)$|Nabung - |Refund Goal - )/
+    .test(item.ket || "");
+}
+
+// keluar = nabung (+), masuk = ambil/refund (-)
+function nilaiTabungan(item) {
+  return item.tipe === "keluar" ? item.jumlah : -item.jumlah;
+}
+
+// total = isi Dompet (Tabungan Pribadi) + Goals saat ini
+function updateTotalTabungan() {
+  const total =
+    tabunganData.reduce((a, i) => a + Number(i.jumlah || 0), 0) +
+    goals.reduce((a, g) => a + Number(g.terkumpul || 0), 0);
+  document.getElementById("totalTabungan").textContent = formatRupiah(total);
+}
+
+function renderPanelTabungan(bulan) {
+  updateTotalTabungan();
+  document.getElementById("tabunganBulan").textContent = formatRupiah(bulan);
+
+  const rows = data.filter(isTabungan).reverse();
+
+  // tipe "keluar" = uang masuk tabungan, "masuk" = uang keluar tabungan
+  const bagian = (judul, tipe) => {
+    const list = rows.filter(i => i.tipe === tipe);
+    const jumlah = list.reduce((a, i) => a + Number(i.jumlah || 0), 0);
+    return `
+      <details><summary class="tabungan-judul"><span>${judul}</span><span>${formatRupiah(jumlah)}</span></summary>
+      ${list.map(i => `
+        <div class="tabungan-row">
+          <span>${i.ket}<small>${new Date(i.tanggal).toLocaleDateString("id-ID")}</small></span>
+          <b>${formatRupiah(i.jumlah)}</b>
+          <button onclick="deleteData('${i.id}')" aria-label="Hapus">🗑️</button>
+        </div>`).join("") || "<p>Belum ada</p>"}</details>`;
+  };
+
+  document.getElementById("riwayatTabungan").innerHTML =
+    bagian("⬇️ Masuk", "keluar") +
+    bagian("⬆️ Keluar", "masuk");
+}
+
 // ==========================
 // DATE NAV
 // ==========================
@@ -472,6 +517,7 @@ function editData(id) {
   }
 
   ownerSelect.value = item.owner || "";
+  tampilkanInputKategori();
   editId = id;
 }
 window.editData = editData;
@@ -489,6 +535,7 @@ let saldoGlobal = 0;
 function render(
   penguinRef
 ){
+  muatKategori();
   tbody.innerHTML = "";
 
   let totalMasukGlobal = 0;
@@ -505,6 +552,8 @@ function render(
   };
 
   let bulanMap = {};
+  let tabunganTotal = 0;
+  let tabunganBulanIni = 0;
 
   const currentMonth =
     getMonthKey(currentDate);
@@ -516,6 +565,7 @@ function render(
     .filter(i =>
       cleanDate(i.tanggal)
       === currentDate
+      && (!isTabungan(i) || i.tipe === "masuk")
     )
     .sort((a,b)=>
       new Date(a.tanggal) -
@@ -586,6 +636,12 @@ function render(
 
     const itemMonth =
       getMonthKey(item.tanggal);
+
+    if(isTabungan(item)){
+      tabunganTotal += nilaiTabungan(item);
+      if(itemMonth === currentMonth) tabunganBulanIni += nilaiTabungan(item);
+      return;
+    }
 
     // global
     if(item.tipe === "masuk"){
@@ -697,7 +753,7 @@ function render(
         </td>
 
 <td class="${item.tipe}">
-  ${item.tipe}
+  ${isTabungan(item) ? "ambil tabungan" : item.tipe}
 </td>
 
 <td>
@@ -739,7 +795,10 @@ function render(
   // ==========================
   const saldo =
     totalMasukGlobal -
-    totalKeluarGlobal;
+    totalKeluarGlobal -
+    tabunganTotal;
+
+  renderPanelTabungan(tabunganBulanIni);
 
   saldoGlobal = saldo;
 
@@ -803,7 +862,7 @@ updatePenguinMood();
 const incomeList =
 
   data.filter(
-    i => i.tipe === "masuk"
+    i => i.tipe === "masuk" && !isTabungan(i)
   );
 
 // skip awal load
@@ -963,10 +1022,15 @@ window.exportPDF = function () {
   // ==========================
   let totalMasuk = 0;
   let totalKeluar = 0;
+  let totalNabung = 0;
 
   list.forEach(item => {
 
-    if(item.tipe === "masuk"){
+    if(isTabungan(item)){
+
+      totalNabung += nilaiTabungan(item);
+
+    } else if(item.tipe === "masuk"){
 
       totalMasuk += item.jumlah;
 
@@ -979,7 +1043,7 @@ window.exportPDF = function () {
   });
 
   const saldo =
-    totalMasuk - totalKeluar;
+    totalMasuk - totalKeluar - totalNabung;
 
   // ==========================
   // HEADER
@@ -1078,6 +1142,10 @@ window.exportPDF = function () {
 
   });
 
+  doc.setTextColor(0);
+  doc.setFontSize(11);
+  doc.text(`Tabungan bulan ini: ${formatRupiah(totalNabung)}`, 14, 84);
+
   // ==========================
   // CHART
   // ==========================
@@ -1155,7 +1223,7 @@ window.exportPDF = function () {
 
   list.forEach(item => {
 
-    if(item.tipe === "keluar"){
+    if(item.tipe === "keluar" && !isTabungan(item)){
 
       kategoriMap[item.kategori] =
         (kategoriMap[item.kategori] || 0)
@@ -1397,7 +1465,7 @@ window.exportPDF = function () {
 
         item.ket || "-",
 
-        item.tipe || "-",
+        isTabungan(item) ? "tabungan" : (item.tipe || "-"),
 
         item.kategori || "-",
 
@@ -1493,10 +1561,15 @@ window.exportExcel = function () {
   // ==========================
   let totalMasuk = 0;
   let totalKeluar = 0;
+  let totalNabung = 0;
 
   list.forEach(item => {
 
-    if(item.tipe === "masuk"){
+    if(isTabungan(item)){
+
+      totalNabung += nilaiTabungan(item);
+
+    } else if(item.tipe === "masuk"){
 
       totalMasuk += item.jumlah;
 
@@ -1509,7 +1582,7 @@ window.exportExcel = function () {
   });
 
   const saldo =
-    totalMasuk - totalKeluar;
+    totalMasuk - totalKeluar - totalNabung;
 
   // ==========================
   // WORKBOOK
@@ -1527,6 +1600,7 @@ window.exportExcel = function () {
 
     ["Pemasukan", totalMasuk],
     ["Pengeluaran", totalKeluar],
+    ["Tabungan", totalNabung],
     ["Saldo", saldo]
 
   ];
@@ -1591,7 +1665,7 @@ window.exportExcel = function () {
 
       item.ket || "-",
 
-      item.tipe || "-",
+      isTabungan(item) ? "tabungan" : (item.tipe || "-"),
 
       item.kategori || "-",
 
@@ -1629,7 +1703,7 @@ window.exportExcel = function () {
 
   list.forEach(item => {
 
-    if(item.tipe === "keluar"){
+    if(item.tipe === "keluar" && !isTabungan(item)){
 
       kategoriMap[item.kategori] =
         (kategoriMap[item.kategori] || 0)
@@ -2022,6 +2096,7 @@ function renderBoros(){
 
     if(
       item.tipe === "keluar" &&
+      !isTabungan(item) &&
       getMonthKey(item.tanggal) === currentMonth
     ){
 
@@ -2944,6 +3019,7 @@ async function hapusGoal(id) {
 // RENDER GOALS UI
 // ==========================
 function renderGoals() {
+  updateTotalTabungan();
   const el = document.getElementById("goalsList");
   if (!el) return;
 
@@ -3058,7 +3134,7 @@ function updateIncomeChart() {
 
     data.forEach(item => {
 
-      if (item.tipe !== "masuk") return;
+      if (item.tipe !== "masuk" || isTabungan(item)) return;
 
       const d = new Date(item.tanggal);
       const month = d.getMonth();
@@ -3109,7 +3185,7 @@ function updateIncomeChart() {
 
     data.forEach(item => {
 
-      if (item.tipe !== "masuk") return;
+      if (item.tipe !== "masuk" || isTabungan(item)) return;
 
       const d = new Date(item.tanggal);
 
@@ -3499,14 +3575,14 @@ catch(err){
 
 }
 
-  reader.readAsDataURL(file);
-
 }
 
 // ==========================
 // RENDER TABUNGAN
 // ==========================
 function renderTabungan(){
+
+  updateTotalTabungan();
 
   const sulalaWallet =
 
@@ -3869,7 +3945,7 @@ async function confirmAmbil(){
         "masuk",
 
       kategori:
-        "-",
+        "Tabungan",
 
       owner:
         ambilOwner,
@@ -4181,487 +4257,142 @@ mataKanan.setAttribute(
 }
 
 /* =========================================
-   FINANCE CALCULATOR FULL JS + RUPIAH
+   FINANCE CALCULATOR FULL JS (+ - × ÷)
 ========================================= */
-
-/* =========================
-   STORAGE KEY
-========================= */
-
-const FINANCE_HISTORY_KEY =
-  "financeCalcHistory";
-
-/* =========================
-   HISTORY ARRAY
-========================= */
-
+const FINANCE_HISTORY_KEY = "financeCalcHistory";
 let financeCalcHistory = [];
+let calcExpr = ""; // contoh: "1500+2*3"
 
-/* =========================
-   LOAD HISTORY
-========================= */
-
-function loadFinanceHistory() {
-
-  try {
-
-    const saved =
-      localStorage.getItem(
-        FINANCE_HISTORY_KEY
-      );
-
-    financeCalcHistory =
-      saved
-        ? JSON.parse(saved)
-        : [];
-
-  } catch {
-
-    financeCalcHistory = [];
-  }
-}
-
-/* =========================
-   SAVE HISTORY
-========================= */
-
-function saveFinanceHistory() {
-
-  localStorage.setItem(
-
-    FINANCE_HISTORY_KEY,
-
-    JSON.stringify(
-      financeCalcHistory
-    )
-  );
-}
-
-/* =========================
-   CLEAN > 7 HARI
-========================= */
-
-function cleanOldFinanceHistory() {
-
-  const now = Date.now();
-
-  financeCalcHistory =
-    financeCalcHistory.filter(item => {
-
-      if (!item.createdAt)
-        return false;
-
-      const age =
-        now - item.createdAt;
-
-      return age <
-        7 * 24 * 60 * 60 * 1000;
-    });
-
-  saveFinanceHistory();
-}
-
-/* =========================
-   FORMAT RUPIAH
-========================= */
-
+// format angka aplikasi (dipakai juga di luar kalkulator)
 function formatRupiah(num) {
-
-  return " " +
-    Number(num)
-    .toLocaleString("id-ID");
+  return " " + Number(num).toLocaleString("id-ID");
 }
 
-/* =========================
-   TOGGLE CALCULATOR
-========================= */
+// tampilan: titik ribuan, koma desimal, simbol × ÷ −
+function calcTampil(expr) {
+  return expr
+    .replace(/\d+(\.\d*)?/g, n => {
+      const [bulat, desimal] = n.split(".");
+      return Number(bulat).toLocaleString("id-ID") + (desimal === undefined ? "" : "," + desimal);
+    })
+    .replace(/\*/g, "×").replace(/\//g, "÷").replace(/-/g, "−");
+}
 
-window.toggleFinanceCalc =
-function () {
-
-  const box =
-    document.getElementById(
-      "financeCalcBox"
-    );
-
-  if (!box) return;
-
-  box.classList.toggle(
-    "active"
-  );
-};
-
-/* =========================
-   MINIMIZE MODE
-========================= */
-
-window.toggleFinanceCalcMini =
-function () {
-
-  const box =
-    document.getElementById(
-      "financeCalcBox"
-    );
-
-  if (!box) return;
-
-  box.classList.toggle(
-    "minimized"
-  );
-};
-
-/* =========================
-   INPUT
-========================= */
-
-window.financeCalcInput =
-function(value){
-
-  const display =
-    document.getElementById(
-      "financeCalcDisplay"
-    );
-
-  if(!display) return;
-
-  // reset error
-  if(
-    display.value === "Error"
-  ){
-    display.value = "";
+// kali & bagi didahulukan, tanpa eval
+function calcHitung(expr) {
+  const t = expr.replace(/[+\-*/.]+$/, "").match(/^-?[\d.]+|[\d.]+|[+\-*/]/g);
+  if (!t) return null;
+  const suku = [Number(t[0])];
+  for (let i = 1; i < t.length; i += 2) {
+    const op = t[i], n = Number(t[i + 1]);
+    if (op === "*") suku[suku.length - 1] *= n;
+    else if (op === "/") suku[suku.length - 1] /= n;
+    else suku.push(op === "-" ? -n : n);
   }
+  const hasil = suku.reduce((a, b) => a + b, 0);
+  return Number.isFinite(hasil) ? Number(hasil.toFixed(8)) : NaN;
+}
 
-  // ambil angka asli
-  let raw =
-    display.value
-      .replace(/Rp/g,"")
-      .replace(/\s/g,"")
-      .replace(/\./g,"");
+function calcTeks(hasil) {
+  return Number.isNaN(hasil) ? "Tidak bisa dibagi 0" : calcTampil(String(hasil));
+}
 
-  raw += value;
-
-  // kosong
-  if(!raw){
-    display.value = "";
-    return;
+function calcUpdate() {
+  const layar = document.getElementById("financeCalcDisplay");
+  const intip = document.getElementById("financeCalcPreview");
+  if (layar) {
+    layar.value = calcTampil(calcExpr);
+    layar.scrollLeft = layar.scrollWidth;
   }
-
-  display.value =
-    formatRupiah(raw);
-};
-
-/* =========================
-   BACKSPACE
-========================= */
-
-window.financeCalcBackspace =
-function(){
-
-  const display =
-    document.getElementById(
-      "financeCalcDisplay"
-    );
-
-  if(!display) return;
-
-  let raw =
-    display.value
-      .replace(/Rp/g,"")
-      .replace(/\s/g,"")
-      .replace(/\./g,"");
-
-  raw = raw.slice(0,-1);
-
-  if(!raw){
-    display.value = "";
-    return;
+  if (intip) {
+    const adaHitungan = /\d[+\-*/]\d/.test(calcExpr);
+    intip.textContent = adaHitungan ? "= " + calcTeks(calcHitung(calcExpr)) : "";
   }
+}
 
-  display.value =
-    formatRupiah(raw);
-};
-
-/* =========================
-   CLEAR
-========================= */
-
-window.financeCalcClear =
-function(){
-
-  const display =
-    document.getElementById(
-      "financeCalcDisplay"
-    );
-
-  if(!display) return;
-
-  display.value = "";
-};
-
-/* =========================
-   CALCULATE
-========================= */
-
-window.financeCalculate =
-function(){
-
-  const display =
-    document.getElementById(
-      "financeCalcDisplay"
-    );
-
-  if(!display) return;
-
-  try{
-
-    const raw =
-      display.value
-        .replace(/Rp/g,"")
-        .replace(/\s/g,"")
-        .replace(/\./g,"");
-
-    const result =
-      Number(raw);
-
-    display.value =
-      formatRupiah(result);
-
-    // SAVE HISTORY
-    financeCalcHistory.unshift({
-
-      expression:
-        formatRupiah(raw),
-
-      result:
-        formatRupiah(result),
-
-      time:
-        new Date()
-        .toLocaleTimeString(
-          "id-ID",
-          {
-            hour:"2-digit",
-            minute:"2-digit"
-          }
-        ),
-
-      createdAt:
-        Date.now()
-    });
-
-    // max history
-    if(
-      financeCalcHistory.length > 20
-    ){
-      financeCalcHistory.pop();
-    }
-
-    saveFinanceHistory();
-
-    renderFinanceCalcHistory();
-
-  }catch{
-
-    display.value = "Error";
+window.financeCalcInput = function (v) {
+  const angkaAkhir = calcExpr.split(/[+\-*/]/).pop();
+  if ("+-*/".includes(v)) {
+    if (!calcExpr && v !== "-") return;
+    calcExpr = calcExpr.replace(/[+\-*/.]+$/, "") + v;
+  } else if (v === ".") {
+    if (angkaAkhir.includes(".")) return;
+    calcExpr += angkaAkhir ? "." : "0.";
+  } else {
+    calcExpr = angkaAkhir === "0" ? calcExpr.slice(0, -1) + v : calcExpr + v;
   }
+  calcUpdate();
 };
 
-/* =========================
-   RENDER HISTORY
-========================= */
+window.financeCalcBackspace = function () {
+  calcExpr = calcExpr.slice(0, -1);
+  calcUpdate();
+};
+
+window.financeCalcClear = function () {
+  calcExpr = "";
+  calcUpdate();
+};
+
+window.financeCalculate = function () {
+  if (!/\d[+\-*/]\d/.test(calcExpr)) return;
+  const hasil = calcHitung(calcExpr);
+  if (Number.isNaN(hasil)) return;
+
+  financeCalcHistory.unshift({
+    expression: calcTampil(calcExpr),
+    result: calcTeks(hasil),
+    time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+    createdAt: Date.now()
+  });
+  financeCalcHistory = financeCalcHistory.slice(0, 20);
+  localStorage.setItem(FINANCE_HISTORY_KEY, JSON.stringify(financeCalcHistory));
+
+  calcExpr = String(hasil);
+  calcUpdate();
+  renderFinanceCalcHistory();
+};
 
 function renderFinanceCalcHistory() {
-
-  const list =
-    document.getElementById(
-      "financeCalcHistoryList"
-    );
-
+  const list = document.getElementById("financeCalcHistoryList");
   if (!list) return;
-
-  // kosong
-  if (
-    financeCalcHistory.length === 0
-  ) {
-
-    list.innerHTML = `
-      <p class="finance-calc-empty">
-        Belum ada history
-      </p>
-    `;
-
-    return;
-  }
-
-  list.innerHTML = "";
-
-  financeCalcHistory.forEach(item => {
-
-    list.innerHTML += `
-
-      <div class="finance-calc-history-item">
-
-        <div class="finance-calc-expression">
-          ${item.expression}
-        </div>
-
-        <div class="finance-calc-result">
-          = ${item.result}
-        </div>
-
-        <div
-          style="
-            font-size:11px;
-            color:#999;
-            margin-top:4px;
-          "
-        >
-          ${item.time}
-        </div>
-
-      </div>
-
-    `;
-  });
+  list.innerHTML = financeCalcHistory.map(i => `
+    <div class="finance-calc-history-item">
+      <div class="finance-calc-expression">${i.expression}</div>
+      <div class="finance-calc-result">= ${i.result}</div>
+    </div>`).join("") || '<p class="finance-calc-empty">Belum ada history</p>';
 }
 
-/* =========================
-   KEYBOARD SUPPORT
-========================= */
-
-document.addEventListener(
-  "keydown",
-  (e) => {
-
-    const display =
-      document.getElementById(
-        "financeCalcDisplay"
-      );
-
-    if (!display) return;
-
-    // angka
-    if (
-      /[0-9]/.test(e.key)
-    ) {
-
-      financeCalcInput(
-        e.key
-      );
-    }
-
-    // enter
-    if (
-      e.key === "Enter"
-    ) {
-
-      financeCalculate();
-    }
-
-    // backspace
-    if (
-      e.key === "Backspace"
-    ) {
-
-      financeCalcBackspace();
-    }
-
-    // escape
-    if (
-      e.key === "Escape"
-    ) {
-
-      financeCalcClear();
-    }
-  }
-);
-
-/* =========================
-   INIT
-========================= */
-
-window.addEventListener(
-  "load",
-  () => {
-
-    loadFinanceHistory();
-
-    cleanOldFinanceHistory();
-
-    renderFinanceCalcHistory();
-  }
-);
-/* =========================
-   MINIMIZE MODE
-========================= */
-
-window.toggleFinanceCalcMini =
-function () {
-
-  const box =
-    document.getElementById(
-      "financeCalcBox"
-    );
-
-  if (!box) return;
-
-  box.classList.toggle(
-    "minimized"
-  );
+window.toggleFinanceCalc = function () {
+  document.getElementById("financeCalcBox")?.classList.toggle("active");
 };
 
-let financeBackspaceHold;
+window.toggleFinanceCalcMini = function () {
+  document.getElementById("financeCalcBox")?.classList.toggle("minimized");
+};
 
-document.addEventListener(
-  "DOMContentLoaded",
-  () => {
+// keyboard: hanya saat kalkulator terbuka & tidak sedang mengetik di form
+document.addEventListener("keydown", e => {
+  const box = document.getElementById("financeCalcBox");
+  if (!box?.classList.contains("active")) return;
+  if (e.target.matches("input:not([readonly]), select, textarea")) return;
 
-    const backspaceBtn =
-      document.querySelector(
-        ".finance-calc-backspace"
-      );
+  if (/^[0-9+\-*/]$/.test(e.key)) financeCalcInput(e.key);
+  else if (e.key === "." || e.key === ",") financeCalcInput(".");
+  else if (e.key === "Enter" || e.key === "=") { e.preventDefault(); financeCalculate(); }
+  else if (e.key === "Backspace") financeCalcBackspace();
+  else if (e.key === "Escape") financeCalcClear();
+});
 
-    if(!backspaceBtn) return;
-
-    // HOLD START
-    backspaceBtn.addEventListener(
-      "pointerdown",
-      () => {
-
-        financeBackspaceHold =
-          setTimeout(() => {
-
-            financeCalcClear();
-
-          }, 600);
-      }
-    );
-
-    // RELEASE
-    backspaceBtn.addEventListener(
-      "pointerup",
-      () => {
-
-        clearTimeout(
-          financeBackspaceHold
-        );
-      }
-    );
-
-    // CANCEL
-    backspaceBtn.addEventListener(
-      "pointerleave",
-      () => {
-
-        clearTimeout(
-          financeBackspaceHold
-        );
-      }
-    );
-
+window.addEventListener("load", () => {
+  try {
+    const tersimpan = JSON.parse(localStorage.getItem(FINANCE_HISTORY_KEY) || "[]");
+    financeCalcHistory = tersimpan.filter(i => Date.now() - i.createdAt < 7 * 86400000);
+  } catch {
+    financeCalcHistory = [];
   }
-);
-
+  renderFinanceCalcHistory();
+});
 
 /* ============================================
    HEALTHY ROUTINE + SUCCESS CALENDAR
@@ -5303,3 +5034,52 @@ document.addEventListener(
     start();
   }
 })();
+
+// ==========================
+// INPUT KATEGORI (sinkron dengan dropdown)
+// ==========================
+const kategoriInput = document.getElementById("kategoriInput");
+
+function cariKategori(nama) {
+  return [...kategoriSelect.options].find(
+    o => !o.dataset.ketik && o.value.toLowerCase() === nama.toLowerCase()
+  );
+}
+
+// kategori dari transaksi lama ikut masuk dropdown
+function muatKategori() {
+  data.forEach(i => {
+    const nama = String(i.kategori || "").trim();
+    if (i.tipe === "keluar" && nama && nama !== "-" && !isTabungan(i) && !cariKategori(nama)) {
+      kategoriSelect.add(new Option(nama, nama));
+    }
+  });
+}
+
+function tampilkanInputKategori() {
+  const keluar = tipeSelect.value === "keluar";
+  kategoriInput.style.display = keluar ? "block" : "none";
+  kategoriInput.value = keluar ? kategoriSelect.value : "";
+}
+
+kategoriInput.addEventListener("input", () => {
+  const nama = kategoriInput.value.trim();
+  kategoriSelect.querySelector("[data-ketik]")?.remove();
+  if (!nama) return (kategoriSelect.value = "");
+
+  let opsi = cariKategori(nama);
+  if (!opsi) {
+    opsi = new Option(nama, nama);
+    opsi.dataset.ketik = "1";
+    kategoriSelect.add(opsi);
+  }
+  kategoriSelect.value = opsi.value;
+});
+
+kategoriSelect.addEventListener("change", () => {
+  kategoriInput.value = kategoriSelect.value;
+});
+tipeSelect.addEventListener("change", tampilkanInputKategori);
+form.addEventListener("reset", () => {
+  kategoriInput.style.display = "none";
+});

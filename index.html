@@ -377,11 +377,11 @@
       <option>Telekomunikasi</option>
       <option>Kos</option>
       <option>Utang</option>
-      <option>Tabungan</option>
       <option>Cimi</option>
       <option>Makeup</option>
       <option>Parkir</option>
     </select>
+    <input type="text" id="kategoriInput" placeholder="Masukan kategori" autocomplete="off" style="display:none;">
 
     <button type="submit">Tambah</button>
    
@@ -393,6 +393,13 @@
 >
   💰 Tabungan Pribadi
 </button>
+</div>
+
+<div class="tabungan-panel">
+  <span>💰 Total Tabungan</span>
+  <h3 id="totalTabungan">Rp 0</h3>
+  <p>Bulan ini: <b id="tabunganBulan">Rp 0</b></p>
+  <div id="riwayatTabungan"></div>
 </div> 
   <!-- ================= TABEL ================= -->
   <div class="table-wrapper">
@@ -701,6 +708,7 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
       class="finance-calc-display"
       readonly
     >
+    <div id="financeCalcPreview" style="min-height:22px;text-align:right;opacity:.6;margin-bottom:8px"></div>
 
     <!-- ==========================
          BUTTON GRID
@@ -807,7 +815,7 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
         class="finance-calc-btn"
         onclick="financeCalcInput('.')"
       >
-        .
+        ,
       </button>
 
       <!-- BACKSPACE -->
@@ -828,6 +836,7 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
     </div>
 
     <!-- BIG EQUAL -->
+    <button class="finance-calc-btn" style="width:100%;margin-bottom:8px" onclick="financeCalcClear()">C</button>
     <button
       class="finance-calc-equal-big"
       onclick="financeCalculate()"
