@@ -454,12 +454,25 @@ body.tampil .finance-calc-float{animation-delay:.15s}
 
 <div class="goals-box">
 
-  <h3>💖 Tabungan Goals</h3>
+  <div class="gl-head">
+    <span class="gl-ico">🎯</span>
+    <div><h3>Tabungan Goals</h3><small>Impian kita, dicicil pelan-pelan</small></div>
+  </div>
 
-  <input type="text" id="goalNama" placeholder="buat apee nii">
-  <input type="text" id="goalTarget" placeholder="Target (Rp)">
+  <div class="gl-hero">
+    <p>Total terkumpul</p>
+    <div class="gl-amount" id="glTotal">Rp 0</div>
+    <div class="gl-track"><div id="glBar"></div></div>
+    <div class="gl-stats"><span id="glCount">0 goal</span><span id="glSisa">dari Rp 0</span></div>
+  </div>
 
-  <button onclick="tambahGoal()">+ Buat </button>
+  <div class="gl-form">
+    <input type="text" id="goalNama" placeholder="Mau nabung buat apa?" maxlength="50" autocomplete="off">
+    <div class="gl-row">
+      <input type="text" id="goalTarget" placeholder="Target (Rp)" inputmode="numeric" autocomplete="off">
+      <button type="button" class="gl-add" onclick="tambahGoal()">+ Buat goal</button>
+    </div>
+  </div>
 
   <div id="goalsList"></div>
 
@@ -1161,6 +1174,9 @@ stroke-linejoin="round">
 
 
 <script src="script.js"></script>
+<script src="album.js"></script>
 
+<script type="module" src="penguin.js"></script>
+<script type="module" src="coin.js"></script>
 </body>
 </html>

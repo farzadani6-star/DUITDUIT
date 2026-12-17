@@ -384,6 +384,10 @@ async function updateData(id, item) {
 }
 
 async function deleteData(id) {
+  const target = data.find(d => d.id === id);
+  if (target && target.tipe === "masuk" &&
+      !bolehSaldo(-Number(target.jumlah || 0), "Nggak bisa dihapus, saldo jadi minus")) return;
+
   const yakin = await customConfirm("Hapus transaksi ini?");
 
   if (!yakin) return;
@@ -490,6 +494,11 @@ const item = {
 
 };
 
+  if (!(item.jumlah > 0)) return showToast("Jumlah belum diisi", "error");
+  const eff = i => (i ? (i.tipe === "masuk" ? i.jumlah : -i.jumlah) : 0);
+  const lama = editId ? data.find(d => d.id === editId) : null;
+  if (!bolehSaldo(eff(item) - eff(lama))) return;
+
   if (!editId) await addData(item);
   else {
     await updateData(editId, item);
@@ -532,6 +541,14 @@ let lastIncomeCount = 0;
 
 let firstLoadIncome = true;
 let saldoGlobal = 0;
+
+// saldo tidak boleh minus: delta negatif ditolak kalau saldo tidak cukup
+function bolehSaldo(delta, pesan) {
+  if (!Number.isFinite(delta) || delta >= 0 || saldoGlobal + delta >= 0) return Number.isFinite(delta);
+  const rp = n => "Rp " + Number(n).toLocaleString("id-ID");
+  showToast(pesan || `Saldo kurang! Tersedia ${rp(Math.max(saldoGlobal, 0))}, butuh ${rp(-delta)}`, "error");
+  return false;
+}
 
 function render(
   penguinRef
@@ -855,23 +872,7 @@ else if(
     // animasi
     penguinHappy();
 
-    // tambah coin firestore
-fb.setDoc(
-
-  penguinRef,
-
-  {
-
-    coin:
-      penguinCoin +0
-
-  },
-
-  {
-    merge:true
-  }
-
-);
+    // koin dihitung di coin.js
 
     console.log(
       "🪙 Coin bertambah!"
@@ -1957,6 +1958,8 @@ let savingCart = false;
 async function saveCartToFinance() {
   if (savingCart) return;
   if (!cart.some(i => i.checked)) return showToast("Centang dulu barangnya");
+  const butuh = cart.filter(i => i.checked).reduce((t, i) => t + Number(i.harga || 0), 0);
+  if (!bolehSaldo(-butuh)) return;
   savingCart = true;
   try {
   for (let item of cart) {
@@ -1998,7 +2001,7 @@ function showToast(message, type = "info") {
   clearTimeout(window.toastTimer);
   window.toastTimer = setTimeout(() => {
     toast.classList.remove("show");
-  }, 2000);
+  }, type === "error" ? 3200 : 2000);
 }
 window.showToast = showToast;
 
@@ -2211,6 +2214,11 @@ window.addTagihan = addTagihan;
 async function toggleTagihan(id) {
   const item = tagihan.find(t => t.id === id);
   if (!item) return;
+
+  if (!item.done && !item.pushed && !bolehSaldo(-Number(item.harga || 0))) {
+    renderTagihan();   // balikin centangnya
+    return;
+  }
 
   const newDone = !item.done;
 
@@ -2891,26 +2899,169 @@ async function tambahGoal() {
 // ==========================
 // NABUNG KE GOAL (FIXED)
 // ==========================
+let nabungId = null;
+let nabungBusy = false;
+
+function nbRp(n) { return "Rp " + Number(n || 0).toLocaleString("id-ID"); }
+function nbEsc(s) {
+  return String(s ?? "").replace(/[&<>"']/g,
+    c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
+function nbNilai() {
+  return parseInt((document.getElementById("nbJumlah").value || "").replace(/\D/g, ""), 10) || 0;
+}
+
+function buatModalNabung() {
+  if (document.getElementById("nbOverlay")) return;
+  const d = document.createElement("div");
+  d.id = "nbOverlay";
+  d.className = "nb-overlay";
+  d.hidden = true;
+  d.innerHTML = `
+    <div class="nb-sheet" role="dialog" aria-modal="true" aria-labelledby="nbNama">
+      <div class="nb-grip"></div>
+      <div class="nb-top">
+        <span class="nb-ico">🐷</span>
+        <div><small>Nabung ke goal</small><h3 id="nbNama"></h3></div>
+        <button type="button" class="nb-x" id="nbTutup" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="nb-prog">
+        <div class="nb-prog-bar"><div class="nb-lama" id="nbLama"></div><div class="nb-baru" id="nbBaru"></div></div>
+        <div class="nb-prog-info"><span id="nbKumpul"></span><span id="nbPct"></span></div>
+      </div>
+
+      <label class="nb-field">
+        <span>Mau nabung berapa?</span>
+        <div class="nb-input"><i>Rp</i><input id="nbJumlah" type="text" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+      </label>
+
+      <div class="nb-chips" id="nbChips">
+        <button type="button" data-add="50000">+50rb</button>
+        <button type="button" data-add="100000">+100rb</button>
+        <button type="button" data-add="250000">+250rb</button>
+        <button type="button" data-add="500000">+500rb</button>
+        <button type="button" data-sisa="1" class="nb-pas">Pas target</button>
+      </div>
+
+      <div class="nb-info">
+        <div><small>Saldo utama</small><b id="nbSaldo"></b></div>
+        <div><small>Saldo setelah nabung</small><b id="nbSetelah"></b></div>
+      </div>
+
+      <p class="nb-err" id="nbErr" hidden></p>
+
+      <div class="nb-aksi">
+        <button type="button" class="nb-batal" id="nbBatal">Batal</button>
+        <button type="button" class="nb-ok" id="nbOk">💖 Nabung</button>
+      </div>
+    </div>`;
+  document.body.appendChild(d);
+
+  d.addEventListener("click", e => { if (e.target === d) tutupNabung(); });
+  document.getElementById("nbTutup").onclick = tutupNabung;
+  document.getElementById("nbBatal").onclick = tutupNabung;
+  document.getElementById("nbOk").onclick = konfirmasiNabung;
+  document.addEventListener("keydown", e => {
+    if (d.hidden) return;
+    if (e.key === "Escape") tutupNabung();
+    if (e.key === "Enter") { e.preventDefault(); konfirmasiNabung(); }
+  });
+
+  document.getElementById("nbJumlah").addEventListener("input", e => {
+    const v = e.target.value.replace(/\D/g, "");
+    e.target.value = v ? Number(v).toLocaleString("id-ID") : "";
+    nbUpdate();
+  });
+
+  document.getElementById("nbChips").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const goal = goals.find(g => g.id === nabungId);
+    if (!goal) return;
+    let v = nbNilai();
+    if (b.dataset.sisa) v = Math.max(Number(goal.target || 0) - Number(goal.terkumpul || 0), 0);
+    else v += Number(b.dataset.add);
+    document.getElementById("nbJumlah").value = v ? v.toLocaleString("id-ID") : "";
+    nbUpdate();
+  });
+}
+
+function nbUpdate() {
+  const goal = goals.find(g => g.id === nabungId);
+  if (!goal) return;
+  const target = Number(goal.target || 0), kumpul = Number(goal.terkumpul || 0);
+  const v = nbNilai();
+  const pctLama = target ? Math.min(kumpul / target * 100, 100) : 0;
+  const pctBaru = target ? Math.min((kumpul + v) / target * 100, 100) : 0;
+
+  document.getElementById("nbLama").style.width = pctLama + "%";
+  document.getElementById("nbBaru").style.width = pctBaru + "%";
+  document.getElementById("nbKumpul").textContent = `${nbRp(kumpul + v)} / ${nbRp(target)}`;
+  document.getElementById("nbPct").textContent = Math.round(pctBaru) + "%";
+  document.getElementById("nbSaldo").textContent = nbRp(saldoGlobal);
+
+  const sisa = saldoGlobal - v;
+  const el = document.getElementById("nbSetelah");
+  el.textContent = nbRp(sisa);
+  el.style.color = sisa < 0 ? "#f87171" : "#4ade80";
+
+  const err = document.getElementById("nbErr");
+  if (sisa < 0) {
+    err.hidden = false;
+    err.textContent = "Duitt mana duitt! Saldo utama kurang " + nbRp(-sisa) + ".";
+  } else err.hidden = true;
+}
+
+function tutupNabung() {
+  const d = document.getElementById("nbOverlay");
+  if (d) d.hidden = true;
+  document.body.style.overflow = "";
+  nabungId = null;
+}
+
 async function nabungGoal(id) {
-  const value = parseInt((prompt("Masukkan jumlah nabung:") || "").replace(/\D/g, ""), 10);
-
-  if (!value || value <= 0) return;
-
-  if (value > saldoGlobal) {
-    showToast("Duitt mana duitt!");
-    return;
-  }
-
   const goal = goals.find(g => g.id === id);
   if (!goal) return;
+  buatModalNabung();
+  nabungId = id;
+  nabungBusy = false;
+
+  document.getElementById("nbNama").innerHTML = nbEsc(goal.nama);
+  document.getElementById("nbJumlah").value = "";
+  document.getElementById("nbOk").disabled = false;
+  document.getElementById("nbOk").textContent = "💖 Nabung";
+  nbUpdate();
+
+  document.getElementById("nbOverlay").hidden = false;
+  document.body.style.overflow = "hidden";
+  setTimeout(() => document.getElementById("nbJumlah").focus(), 250);
+}
+
+async function konfirmasiNabung() {
+  if (nabungBusy) return;
+  const goal = goals.find(g => g.id === nabungId);
+  if (!goal) return tutupNabung();
+
+  const value = nbNilai();
+  const err = document.getElementById("nbErr");
+  if (value <= 0) {
+    err.hidden = false;
+    err.textContent = "Isi dulu nominalnya ya.";
+    return;
+  }
+  if (value > saldoGlobal) return nbUpdate();
+
+  nabungBusy = true;
+  const ok = document.getElementById("nbOk");
+  ok.disabled = true;
+  ok.textContent = "Menyimpan...";
 
   try {
-    // update progress goal
-    await fb.updateDoc(fb.doc(db, "goals", id), {
+    await fb.updateDoc(fb.doc(db, "goals", nabungId), {
       terkumpul: (goal.terkumpul || 0) + value
     });
-
-    // masuk ke transaksi (SALDO otomatis dari sini)
     await fb.addDoc(fb.collection(db, "transaksi"), {
       ket: "Nabung - " + goal.nama,
       tipe: "keluar",
@@ -2918,12 +3069,18 @@ async function nabungGoal(id) {
       jumlah: value,
       tanggal: new Date().toISOString()
     });
-
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal nabung");
+    tutupNabung();
+    showToast("Masuk tabungan! 💖", "success");
+  } catch (e) {
+    console.error(e);
+    nabungBusy = false;
+    ok.disabled = false;
+    ok.textContent = "💖 Nabung";
+    err.hidden = false;
+    err.textContent = "Gagal nabung, cek koneksi lalu coba lagi.";
   }
 }
+window.nabungGoal = nabungGoal;
 
 // ==========================
 // HAPUS GOAL (REFUND FIXED)
@@ -2964,40 +3121,53 @@ function renderGoals() {
   const el = document.getElementById("goalsList");
   if (!el) return;
 
-  el.innerHTML = "";
+  const rp = n => "Rp " + Number(n || 0).toLocaleString("id-ID");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
-  if (goals.length === 0) {
-    el.innerHTML = "<p style='color:#888'>Belum ada goals 💭</p>";
+  const list = goals.map(g => {
+    const target = Number(g.target || 0), kumpul = Number(g.terkumpul || 0);
+    const pct = target > 0 ? Math.min(kumpul / target * 100, 100) : 0;
+    return { g, target, kumpul, pct, done: target > 0 && kumpul >= target };
+  }).sort((a, b) => (a.done - b.done) || (b.pct - a.pct));
+
+  // ringkasan
+  const totK = list.reduce((t, x) => t + x.kumpul, 0);
+  const totT = list.reduce((t, x) => t + x.target, 0);
+  const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+  set("glTotal", rp(totK));
+  set("glCount", `${list.length} goal · ${list.filter(x => x.done).length} tercapai`);
+  set("glSisa", "dari " + rp(totT));
+  const bar = document.getElementById("glBar");
+  if (bar) bar.style.width = (totT ? Math.min(totK / totT * 100, 100) : 0) + "%";
+
+  if (!list.length) {
+    el.innerHTML = `<div class="gl-empty"><span>🌱</span><b>Belum ada goal</b>Tulis impianmu di atas, lalu mulai nabung sedikit demi sedikit.</div>`;
     return;
   }
 
-  goals.forEach(g => {
-    const target = Number(g.target || 0);
-    const terkumpul = Number(g.terkumpul || 0);
+  const status = x =>
+    x.done ? "Tercapai 🎉" :
+    x.pct >= 75 ? "Hampir sampai 🔥" :
+    x.pct >= 50 ? "Setengah jalan 💪" :
+    x.pct > 0 ? "Sedang jalan ✨" : "Baru mulai 🌱";
 
-    const percent = target > 0
-      ? Math.min((terkumpul / target) * 100, 100)
-      : 0;
-
-    el.innerHTML += `
-      <div class="goal-card">
-        <h4>${g.nama}</h4>
-
-        <p>
-          ${formatRupiah(terkumpul)} / ${formatRupiah(target)}
-        </p>
-
-        <div class="goal-progress">
-          <div class="goal-fill" style="width:${percent}%"></div>
-        </div>
-
-        <small style="color:#aaa">${percent.toFixed(0)}% tercapai</small>
-
-        <button onclick="nabungGoal('${g.id}')">💰 Nabung</button>
-        <button onclick="hapusGoal('${g.id}')">❌ Hapus</button>
+  el.innerHTML = list.map(x => `
+    <article class="gl-card ${x.done ? "done" : ""}">
+      <div class="gl-ring" style="--p:${x.pct}"><b>${Math.round(x.pct)}%</b></div>
+      <div class="gl-body">
+        <h4>${esc(x.g.nama)}</h4>
+        <p class="gl-nom"><b>${rp(x.kumpul)}</b> / ${rp(x.target)}</p>
+        <span class="gl-chip">${status(x)}</span>
+        <small class="gl-sisa">${x.done ? "Target sudah terpenuhi" : "Kurang " + rp(x.target - x.kumpul)}</small>
       </div>
-    `;
-  });
+      <div class="gl-act">
+        <button type="button" class="gl-nabung" onclick="nabungGoal('${x.g.id}')">+ Nabung</button>
+        <button type="button" class="gl-del" onclick="hapusGoal('${x.g.id}')" aria-label="Hapus goal">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        </button>
+      </div>
+    </article>`).join("");
 }
 
 // ==========================
@@ -3408,6 +3578,8 @@ async function saveTabungan(){
     return;
 
   }
+
+  if(!bolehSaldo(-jumlah)) return;
 
   // ==========================
   // LOADING
@@ -4988,6 +5160,7 @@ form.addEventListener("reset", () => {
   async function pay(id) {
     const p = plans.find(x => x.id === id), sel = picked.get(id);
     if (!p || !sel || !sel.size) return;
+    if (!bolehSaldo(-sel.size * Number(p.nominal))) { armed = null; render(); return; }
 
     // tap pertama = konfirmasi, tap kedua = bayar
     if (armed !== id) {
@@ -5570,4 +5743,77 @@ syncPemilik();
     ubah(calcExpr.slice(0, kursor) + v + calcExpr.slice(kursor), kursor + 1);
   };
   gambar();
+})();
+
+
+// ==========================
+// PINGUIN BISA DIGESER
+// ==========================
+(() => {
+  const box = document.querySelector(".container-penguin");
+  if (!box) return;
+  const link = box.querySelector("a");
+  const KEY = "penguinPos";
+  const batas = (v, min, max) => Math.max(min, Math.min(v, max));
+
+  function taruh(x, y) {
+    const w = box.offsetWidth || 90, h = box.offsetHeight || 90;
+    x = batas(x, 6, Math.max(6, innerWidth - w - 6));
+    y = batas(y, 6, Math.max(6, innerHeight - h - 6));
+    box.style.left = x + "px";
+    box.style.top = y + "px";
+    box.style.right = box.style.bottom = "auto";
+    return { x, y };
+  }
+  const simpan = () => {
+    try { localStorage.setItem(KEY, JSON.stringify({ x: box.offsetLeft, y: box.offsetTop })); } catch {}
+  };
+
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (p) taruh(p.x, p.y);
+  } catch {}
+
+  if (link) {
+    link.draggable = false;
+    link.addEventListener("click", e => { if (digeser) { e.preventDefault(); digeser = false; } });
+  }
+
+  let awal = null, digeser = false;
+
+  box.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    awal = { id: e.pointerId, px: e.clientX, py: e.clientY, x: box.offsetLeft, y: box.offsetTop };
+    digeser = false;
+  });
+
+  box.addEventListener("pointermove", e => {
+    if (!awal || e.pointerId !== awal.id) return;
+    const dx = e.clientX - awal.px, dy = e.clientY - awal.py;
+    if (!digeser && Math.hypot(dx, dy) < 6) return;   // masih dianggap tap biasa
+    if (!digeser) {
+      digeser = true;
+      box.classList.remove("snap");
+      box.classList.add("seret");
+      try { box.setPointerCapture(e.pointerId); } catch {}
+    }
+    taruh(awal.x + dx, awal.y + dy);
+  });
+
+  const lepas = e => {
+    if (!awal || e.pointerId !== awal.id) return;
+    awal = null;
+    box.classList.remove("seret");
+    if (!digeser) return;
+    // menempel ke sisi layar terdekat
+    const w = box.offsetWidth;
+    const kiri = box.offsetLeft + w / 2 < innerWidth / 2;
+    box.classList.add("snap");
+    box.style.left = (kiri ? 8 : innerWidth - w - 8) + "px";
+    setTimeout(() => { box.classList.remove("snap"); simpan(); }, 300);
+    setTimeout(() => { digeser = false; }, 50);
+  };
+  ["pointerup", "pointercancel"].forEach(n => box.addEventListener(n, lepas));
+
+  addEventListener("resize", () => { if (box.style.left) taruh(box.offsetLeft, box.offsetTop); });
 })();

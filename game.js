@@ -1,865 +1,137 @@
-
-
-// ======================================================
-// 2. GLOBAL STATE
-// ======================================================
-let penguinCoin = 0;
-
-let penguinState = {
-  lapar: 100,
-  mood: 100,
-  energi: 100,
-  bersih: 100
+// Data dibagi lewat Firestore: game/penguin (field coin juga dipakai web utama)
+const config = {
+  apiKey: "AIzaSyBeubIUWKxtxShvHiQ9U7EKLDOWQanl3cw",
+  authDomain: "money-8fe40.firebaseapp.com",
+  projectId: "money-8fe40"
 };
+import { clamp, current, mode, react, paint } from "./penguin.js";
+const $ = id => document.getElementById(id);
+const room = $("room"), walker = $("walker"), peng = $("penguin");
+const STATS = [["lapar","🍖 Kenyang","#ffb020"],["mood","❤️ Senang","#ff6a88"],["energi","⚡ Energi","#7f7fd5"],["bersih","🛁 Bersih","#2ecc8a"]];
 
-let penguinAIState = {
-  mood: "neutral",
-  lastAction: "none"
-};
+let data = { coin: 10, pet: { lapar: 80, mood: 80, energi: 80, bersih: 80, sleeping: false, at: Date.now() } };
+try { data = JSON.parse(localStorage.getItem("penguin2")) || data; } catch {}
+let remote = null, lastAct = data.pet.act?.id, busyUntil = 0;
 
-let isLoaded = false;
-let sleepInterval = null;
-let isBathing = false;
-let bathInterval = null;
-// ======================================================
-// 3. UI FUNCTIONS
-// ======================================================
-function updateCoinUI(){
-  const el = document.getElementById("coinText");
-  if (el) el.textContent = ` ${penguinCoin}`;
-}
-
-function updateStatusUI(){
-
-  const setBar = (id,val)=>{
-    const el = document.getElementById(id);
-    if(el){
-      el.setAttribute("height", val * 0.18);
-      el.setAttribute("y", 46 - (val * 0.18));
-    }
-  };
-
-  const setText = (id,val)=>{
-    const el = document.getElementById(id);
-    if(el){
-      el.textContent = Math.round(val) + "%";
-    }
-  };
-
-  setBar("laparBar", penguinState.lapar);
-  setBar("moodBar", penguinState.mood);
-  setBar("energiBar", penguinState.energi);
-  setBar("bersihBar", penguinState.bersih);
-
-  setText("laparText", penguinState.lapar);
-  setText("moodText", penguinState.mood);
-  setText("energiText", penguinState.energi);
-  setText("bersihText", penguinState.bersih);
-
-
-
-  updateHungerExpression();
-}
-
-
-// ======================================================
-// 4. UTIL (CLAMP)
-// ======================================================
-function clampStats(){
-
-  for (let k in penguinState){
-    penguinState[k] = Math.max(0, Math.min(100, penguinState[k]));
+// Mengembalikan data baru, atau teks alasan kalau ditolak
+function apply(old, type) {
+  const p = current(old.pet); let coin = old.coin;
+  if (type !== "sleep" && p.sleeping) return "Ssst… penguinnya lagi tidur.";
+  if (type === "feed") {
+    if (p.lapar > 95) return "Sudah kenyang!";
+    if (coin < 5) return "Koin kurang. Elus dulu ya.";
+    coin -= 5; p.lapar = clamp(p.lapar + 20);
   }
-
-  // 🧠 extra safety biar gak negatif glitch
-  if(penguinState.lapar <= 0) penguinState.lapar = 0;
-  if(penguinState.energi <= 0) penguinState.energi = 0;
-  if(penguinState.bersih <= 0) penguinState.bersih = 0;
-  if(penguinState.mood <= 0) penguinState.mood = 0;
-}
-
-// ======================================================
-// 5. FIREBASE SAVE / LOAD
-// ======================================================
-function saveGame(){
-  localStorage.setItem("penguin", JSON.stringify({
-    coin: penguinCoin,
-    state: penguinState,
-    sleeping: isSleeping,
-    time: Date.now()
-  }));
-}
-
-function loadGame(){
-  const raw = localStorage.getItem("penguin");
-  if(!raw) {
-    isLoaded = true;
-    updateStatusUI();
-    updateCoinUI();
-    return;
+  if (type === "pet") {
+    p.mood = clamp(p.mood + 8);
+    if (Date.now() - (p.petAt || 0) > 60000) { coin += 1; p.petAt = Date.now(); }
   }
+  if (type === "bath") {
+    if (p.bersih > 90) return "Masih wangi, kok.";
+    if (p.bersih < 60) coin += 3;
+    p.bersih = 100;
+  }
+  if (type === "sleep") {
+    if (!p.sleeping && p.energi > 85) return "belum ngantuk";
+    p.sleeping = !p.sleeping;
+  }
+  p.act = { type, id: Date.now() + "-" + Math.random().toString(36).slice(2) };
+  return { coin, pet: p };
+}
 
-  let data;
+const save = () => { try { localStorage.setItem("penguin2", JSON.stringify(data)); } catch {} };
+
+function fx(icon, x, y, cls = "") {
+  const e = document.createElement("span");
+  e.className = "fx " + cls; e.textContent = icon;
+  e.style.left = x + "%"; e.style.top = y + "%";
+  $("fx").append(e);
+  setTimeout(() => e.remove(), 2100);
+}
+const burst = (icon, n) => { for (let i = 0; i < n; i++) setTimeout(() => fx(icon, 25 + Math.random() * 50, 50 + Math.random() * 25), i * 180); };
+
+function play(type) {
+  if (type === "sleep") return;
+  peng.classList.remove("walk");
+  walker.style.left = "50%";
+  busyUntil = Date.now() + 3000;
+  if (type === "feed") { fx("🐟", 47, 60, "fish"); setTimeout(() => react(peng, "feed"), 900); }
+  if (type === "pet") { react(peng, type); burst("💖", 5); }
+  if (type === "bath") { react(peng, type); burst("🫧", 16); setTimeout(() => { react(peng, "pet"); burst("✨", 5); }, 3000); }
+}
+
+function render() {
+  const p = current(data.pet);
+  $("hud").innerHTML = STATS.map(([k, label, c]) => `<div>${label}<i><s style="width:${p[k]}%;background:${c}"></s></i></div>`).join("");
+  $("coin").textContent = data.coin;
+  $("lamp").textContent = p.sleeping ? "Bangunkan" : "Tidurkan";
+  room.classList.toggle("sleep", p.sleeping);
+  paint(peng, p);
+}
+
+async function act(type) {
+  const next = apply(data, type);
+  if (typeof next === "string") { peng.classList.remove("walk"); walker.style.left = "50%"; busyUntil = Date.now() + 1500; return mode(peng, "no", 1300); }
+  data = next; lastAct = next.pet.act.id;
+  play(type); render(); save();
+  if (!remote) return;
   try {
-    data = JSON.parse(raw);
+    // transaksi: aksi dari dua HP tidak saling menimpa
+    await remote.run(type, next.pet.act.id);
   } catch (e) {
-    console.log("corrupt save reset");
-    isLoaded = true;
-    return;
-  }
-
-  penguinCoin = data.coin || 0;
-
-  Object.assign(penguinState, data.state || {});
-
-  isSleeping = data.sleeping || false;
-initEyeSystem(); // 🔥 penting
-
-  const diff = Math.min(
-    60,
-    Math.floor((Date.now() - data.time) / 60000)
-  );
-
-  penguinState.lapar -= diff * 2;
-  penguinState.mood -= diff;
-  penguinState.bersih -= diff * 3;
-
-  if (isSleeping) {
-    penguinState.energi += diff * 2;
-  } else {
-    penguinState.energi -= diff;
-  }
-
-  clampStats();
-
-  // 🔥 IMPORTANT: INIT STATE AFTER LOAD
-  isLoaded = true;
-  updateStatusUI();
-  updateCoinUI();
-  updateMudState?.();
-  eyesWakeMode?.();
-}
-window.addEventListener("DOMContentLoaded", () => {
-  loadGame();
-});
-// ======================================================
-// 6. ACTION SYSTEM
-// ======================================================
-
-// 🍖 makan
-function updateHungerExpression(){
-
-  if(isChewing) return; // 🔒 BIAR GAK NABRAK CHEW
-
-  const penguin = document.getElementById("bigPenguin");
-
-  const leftEye = document.getElementById("bigMataKiri");
-  const rightEye = document.getElementById("bigMataKanan");
-
-  const beakTop = document.getElementById("beakTop");
-  const beakBottom = document.getElementById("beakBottom");
-
-  const throat = document.getElementById("throat");
-
-  if(!penguin) return;
-
-  // =========================
-  // 🚫 NORMAL MODE → BALIK KE SYSTEM ASLI
-  // =========================
-  if(penguinState.lapar > 98){
-
-    penguin.classList.remove("sad-mode");
-    penguin.classList.remove("hunger-shake");
-
-    // 🔥 JANGAN RESET KE FIX VALUE ANEH
-    // cukup biarin blink system kamu yang handle
-    return;
-  }
-
-  // =========================
-  // 😐 MID MODE (26–50)
-  // =========================
-  if(penguinState.lapar > 25){
-
-    penguin.classList.remove("hunger-shake");
-
-    if(leftEye && rightEye){
-      leftEye.setAttribute("ry", "5");
-      rightEye.setAttribute("ry", "5");
-    }
-
-    if(beakTop && beakBottom){
-      beakTop.setAttribute("transform", "translate(0,1)");
-      beakBottom.setAttribute("transform", "translate(0,-1)");
-    }
-
-    if(throat){
-      throat.setAttribute("ry", "2");
-      throat.setAttribute("opacity", "1");
-      throat.setAttribute("transform", "translate(0,-6)");
-    }
-
-    return;
-  }
-
-  // =========================
-  // 😢 HUNGRY MODE (≤25)
-  // =========================
-  penguin.classList.add("hunger-shake");
-
-  if(leftEye && rightEye){
-    leftEye.setAttribute("ry", "2");
-    rightEye.setAttribute("ry", "2");
-
-    leftEye.setAttribute("cy", "53");
-    rightEye.setAttribute("cy", "53");
-  }
-
-  if(beakTop && beakBottom){
-    beakTop.setAttribute("transform", "translate(0,1)");
-    beakBottom.setAttribute("transform", "translate(0,3)");
-  }
-
-  if(throat){
-    throat.setAttribute("ry", "6");
-    throat.setAttribute("opacity", "1");
-    throat.setAttribute("transform", "translate(0,-6)");
+    console.error(e);
+    $("sync").textContent = "⚠️ Gagal sinkron";
   }
 }
-
-function feedPenguin(){
-
-  // 🍖 kalau sudah full
-if(penguinState.lapar >= 100){
-  setPetReaction(); // penguin senyum / nolak
-  return;
-}
-
-  if (penguinCoin < 0) return;
-
-  penguinCoin -= 0;
-
-  penguinState.lapar += 10;
-  penguinState.mood += 2;
-
-  clampStats();
-  updateCoinUI();
-  updateStatusUI();
-
-  setEatingAnimation();
-  chewBeak();
-  saveGame();
-}
-function setEatingAnimation(){
-
-  const penguin = document.getElementById("bigPenguin");
-  if(!penguin) return;
-
-  penguin.classList.add("eating");
-
-  setTimeout(() => {
-    penguin.classList.remove("eating");
-  }, 1200);
-}
-
-let isChewing = false;
-
-function chewBeak(){
-
-  if(isChewing) return; // 🔒 anti double trigger
-  isChewing = true;
-
-  const top = document.getElementById("beakTop");
-  const bottom = document.getElementById("beakBottom");
-  const throat = document.getElementById("throat");
-
-  let i = 0;
-
-  const interval = setInterval(() => {
-
-    if(i % 2 === 0){
-
-      top.setAttribute("transform", "translate(0,-1)");
-      bottom.setAttribute("transform", "translate(0,2)");
-
-      if(throat){
-        throat.setAttribute("ry", "6");
-      }
-
-    } else {
-
-      top.setAttribute("transform", "translate(0,0)");
-      bottom.setAttribute("transform", "translate(0,0)");
-
-      if(throat){
-        throat.setAttribute("ry", "5");
-      }
-    }
-
-    i++;
-
-    if(i > 8){
-      clearInterval(interval);
-
-      top.setAttribute("transform", "translate(0,1)");
-      bottom.setAttribute("transform", "translate(0,-1)");
-
-      if(throat){
-        throat.setAttribute("ry", "2");
-      }
-
-      isChewing = false; // 🔓 unlock di akhir
-    }
-
-  }, 120);
-}
-
-
-// ❤️ elus
-function petPenguin(){
-
-  // ❗ anti spam ringan
-  if(isBlinkLocked) return;
-
-  penguinState.mood += 5;
-
-  clampStats();
-  updateStatusUI();
-
-  isBlinkLocked = true;
-
-  setPetReaction();
-  blushCheeks();
-
-  // save setelah state stabil (lebih aman)
-  saveGame();
-
-  setTimeout(() => {
-    isBlinkLocked = false;
-  }, 1200);
-}
-
-function setPetReaction(){
-
-  const left = document.getElementById("bigMataKiri");
-  const right = document.getElementById("bigMataKanan");
-
-  const penguin = document.getElementById("bigPenguin");
-
-  if(penguin){
-    penguin.classList.add("happy-shake");
-    setTimeout(() => penguin.classList.remove("happy-shake"), 800);
-  }
-
-  if(left && right){
-
-    // “><” style (mata kecil senang)
-    left.setAttribute("ry", "2");
-    right.setAttribute("ry", "2");
-
-    setTimeout(() => {
-      left.setAttribute("ry", "6");
-      right.setAttribute("ry", "6");
-    }, 1000);
-  }
-}
-
-function blushCheeks(){
-
-  const left = document.getElementById("cheekLeft");
-  const right = document.getElementById("cheekRight");
-
-  if(!left || !right) return;
-
-  left.classList.add("cheek-blush");
-  right.classList.add("cheek-blush");
-
-  setTimeout(() => {
-    left.classList.remove("cheek-blush");
-    right.classList.remove("cheek-blush");
-  }, 1200);
-}
-// 🛁 mandi
-window.bathPenguin = function(){
-
-  const room = document.querySelector(".penguin-room");
-
-  if(!isBathing){
-
-    isBathing = true;
-    if(room) room.classList.add("bath-mode");
-
-    startBathBubbles();
-
-  } else {
-
-    isBathing = false;
-    if(room) room.classList.remove("bath-mode");
-
-    stopBathBubbles();
-  }
-
-saveGame();
-}
-
-function startBathBubbles(){
-
-  if(bathInterval) clearInterval(bathInterval);
-
-bathInterval = setInterval(() => {
-
-  const count = 2 + Math.floor(Math.random() * 4);
-
-  for(let i = 0; i < count; i++){
-    spawnBubble();
-  }
-  
-  // 💧 LUMPUR CUMA SAMPAI 75
-  if(penguinState.bersih < 75){
-    spawnMudDrop();
-  }
-
-  penguinState.bersih += 5;
-  clampStats();
-  updateStatusUI();
-  updateMudState();
-
-}, 1200); // lebih cepat biar terasa mandi
-
-}
-
-function stopBathBubbles(){
-
-  if(bathInterval){
-    clearInterval(bathInterval);
-    bathInterval = null;
-  }
-}
-function spawnMudDrop(){
-
-  const container = document.getElementById("mudDropContainer");
-  const penguin = document.getElementById("bigPenguin");
-
-  if(!container || !penguin) return;
-
-  const drop = document.createElement("div");
-  drop.classList.add("mud-drop");
-
-  // 🎯 pakai area screen (bukan SVG rect)
-  const screenW = window.innerWidth;
-  const screenH = window.innerHeight;
-
-  // 📌 kamu bisa adjust area penguin manually (ini penting)
-  const centerX = screenW * 0.20;
-  const centerY = screenH * 0.10;
-
-  const spreadX = 80; // lebar area lumpur
-  const spreadY = 100; // tinggi area lumpur
-
-  const x = centerX + (Math.random() - 0.5) * spreadX;
-  const y = centerY + (Math.random() - 0.5) * spreadY;
-
-  drop.style.left = `${x}px`;
-  drop.style.top = `${y}px`;
-
-  container.appendChild(drop);
-
-  setTimeout(() => drop.remove(), 1200);
-}
-function updateMudState(){
-
-  if(!isLoaded) return;
-
-  const mud = document.getElementById("mudLayer");
-  if(!mud) return;
-
-  const clean = penguinState.bersih;
-
-  // 🧼 bersih banget → tidak ada lumpur
-  if(clean >= 60){
-    mud.style.opacity = 0;
-    return;
-  }
-
-  // 🟤 sudah kotor (≤25) → FULL lumpur
-  if(clean <= 25){
-    mud.style.opacity = 1;
-    return;
-  }
-
-  // 🔄 transisi 25 → 100
-  let opacity = 1 - ((clean - 25) / 50);
-
-  mud.style.opacity = Math.max(0, Math.min(1, opacity));
-}
-
-// ======================================================
-// 7. SLEEP SYSTEM
-// ======================================================
-
-
-// ======================================================
-// EYE SYSTEM GLOBAL STATE
-// ======================================================
-let isSleeping = false;
-let isBlinkLocked = false;
-let blinkInterval = null;
-
-// ======================================================
-// EYE VISUAL STATE
-// ======================================================
-function eyesSleepMode(){
-
-  const kiri = document.getElementById("bigMataKiri");
-  const kanan = document.getElementById("bigMataKanan");
-
-  if(!kiri || !kanan) return;
-
-  kiri.setAttribute("ry","1");
-  kanan.setAttribute("ry","1");
-}
-
-function eyesWakeMode(){
-
-  const kiri = document.getElementById("bigMataKiri");
-  const kanan = document.getElementById("bigMataKanan");
-
-  if(!kiri || !kanan) return;
-
-  kiri.setAttribute("ry","6");
-  kanan.setAttribute("ry","6");
-}
-
-// ======================================================
-// BLINK CORE
-// ======================================================
-function blinkPenguin(){
-
-  if(isSleeping || isBlinkLocked) return;
-
-  const kiri = document.getElementById("bigMataKiri");
-  const kanan = document.getElementById("bigMataKanan");
-
-  if(!kiri || !kanan) return;
-
-  kiri.setAttribute("ry","1");
-  kanan.setAttribute("ry","1");
-
-  setTimeout(() => {
-
-    if(isSleeping || isBlinkLocked) return;
-
-    kiri.setAttribute("ry","6");
-    kanan.setAttribute("ry","6");
-
-  }, 150);
-}
-
-// ======================================================
-// BLINK LOOP CONTROL
-// ======================================================
-function startBlink(){
-
-  stopBlink();
-
-  blinkInterval = setInterval(() => {
-
-    if(isSleeping) return;
-
-    if(Math.random() > 0.5){
-      blinkPenguin();
-    }
-
-  }, 3000);
-}
-
-function stopBlink(){
-
-  if(blinkInterval){
-    clearInterval(blinkInterval);
-    blinkInterval = null;
-  }
-}
-
-// ======================================================
-// SLEEP SYSTEM (MASTER CONTROL)
-// ======================================================
-function toggleSleepPenguin(){
-
-  const room = document.querySelector(".penguin-room");
-
-  isSleeping = !isSleeping;
-
-  if(isSleeping){
-
-    isBlinkLocked = true;
-
-    room?.classList.add("sleep-mode");
-
-    eyesSleepMode();
-
-    stopBlink(); // STOP TOTAL BLINK
-
-  } else {
-
-    isBlinkLocked = false;
-
-    room?.classList.remove("sleep-mode");
-
-    eyesWakeMode();
-
-    startBlink(); // START AGAIN
-  }
-
-  saveGame?.();
-}
-
-// optional alias
-function sleepPenguin(){
-  if(isSleeping) return;
-  toggleSleepPenguin();
-}
-
-function wakePenguin(){
-  if(!isSleeping) return;
-  toggleSleepPenguin();
-}
-
-// ======================================================
-// INIT SYSTEM (WAJIB DIPANGGIL SAAT GAME START)
-// ======================================================
-function initEyeSystem(){
-
-  if(isSleeping){
-    eyesSleepMode();
-    isBlinkLocked = true;
-    stopBlink();
-  } else {
-    eyesWakeMode();
-    isBlinkLocked = false;
-    startBlink();
-  }
-}
-
-// ======================================================
-// 10. AI SYSTEM
-// ======================================================
-let actionCooldown = false;
-function runAction(action){
-
-  if(actionCooldown) return;
-
-  actionCooldown = true;
-
-  setTimeout(() => {
-    actionCooldown = false;
-  }, 3000);
-
-  switch(action){
-
-    case "seekFood":
-      penguinState.lapar += 10;
-      break;
-
-    case "sleep":
-      if(!isSleeping) toggleSleepPenguin();
-      break;
-
-    case "bath":
-      if(!isBathing) bathPenguin();
-      break;
-
-    case "play":
-      penguinState.mood += 10;
-      break;
-  }
-
-  clampStats();
-}
-
-function penguinBrain(){
-
-  const {lapar,mood,energi,bersih} = penguinState;
-
-  let state = "happy";
-  let action = "idle";
-
-  if(lapar < 25){
-    state = "hungry";
-    action = "seekFood";
-  }
-  else if(energi < 25){
-    state = "sleepy";
-    action = "sleep";
-  }
-  else if(bersih < 25){
-    state = "dirty";
-    action = "bath";
-  }
-  else if(mood < 40){
-    state = "bored";
-    action = "play";
-  }
-
-  penguinAIState.mood = state;
-
-  if(penguinAIState.lastAction !== action){
-    penguinAIState.lastAction = action;
-    runAction(action);
-  }
-
-
-  updateStatusUI();
-}
-
-// ======================================================
-// 11. LOOPS
-// ======================================================
+document.querySelectorAll("button").forEach(b => b.onclick = () => act(b.dataset.a));
+peng.onclick = () => act("pet");
+
+// Mata mengikuti jari
+room.onpointermove = room.onpointerdown = e => {
+  const r = peng.getBoundingClientRect();
+  const x = Math.max(-4, Math.min(3, (e.clientX - r.left - r.width / 2) / 30));
+  const y = Math.max(-2, Math.min(5, (e.clientY - r.top - r.height * .36) / 30));
+  document.querySelectorAll("#mataKiri,#mataKanan,#penguin circle[r='2']").forEach(c => c.style.translate = `${x}px ${y}px`);
+};
+
+
+// Sesekali jalan-jalan
 setInterval(() => {
-
-  if(!isLoaded) return;
-
-  if(isSleeping){
-
-    // 💤 SLEEP MODE (pelan + seimbang)
-    penguinState.energi += 1.5;   // naik
-    penguinState.lapar -= 0.3;     // turun pelan
-    penguinState.mood -= 0.1;      // turun sangat pelan
-    penguinState.bersih -= 0.05;   // hampir gak kerasa
-
-  } else {
-
-    // 🔥 NORMAL MODE
-    penguinState.lapar -= 2;
-    penguinState.mood -= 0.3;
-    penguinState.energi -= 0.2;
-    penguinState.bersih -= 0.1;
-  }
-
-  clampStats();
- updateStatusUI();
-}, 3000);
+  if (data.pet.sleeping || Date.now() < busyUntil) return;
+  walker.style.left = 30 + Math.random() * 40 + "%";
+  mode(peng, "walk", 2500);
+}, 6000);
 
 setInterval(() => {
+  render();
+}, 2000);
+render();
 
-  if(!isLoaded) return;
+async function connect() {
+  const base = "https://www.gstatic.com/firebasejs/12.12.1/";
+  const { initializeApp } = await import(base + "firebase-app.js");
+  const fs = await import(base + "firebase-firestore.js");
+  const db = fs.getFirestore(initializeApp(config));
+  const ref = fs.doc(db, "game", "penguin");
 
-  if(!isSleeping){
-    penguinBrain();
-  }
+  remote = {
+    run: (type, id) => fs.runTransaction(db, async t => {
+      const d = (await t.get(ref)).data() || {};
+      const next = apply({ coin: d.coin || 0, pet: d.pet || data.pet }, type);
+      if (typeof next === "string") return;
+      next.pet.act.id = id;
+      t.set(ref, next, { merge: true });
+    })
+  };
 
-  updateMudState();
-
-}, 1500);
-
-setInterval(() => {
-
-  if(!isLoaded) return;
-
-  // simpan hanya kalau ada perubahan penting
-  saveGame();
-
-}, 8000);
-
-function getPenguinRect(){
-  const el = document.getElementById("bigPenguin");
-  return el ? el.getBoundingClientRect() : null;
+  fs.onSnapshot(ref, snap => {
+    const d = snap.data() || {};
+    data = { coin: d.coin ?? data.coin, pet: d.pet || data.pet };
+    if (!d.pet && !snap.metadata.fromCache) fs.setDoc(ref, data, { merge: true });
+    const a = data.pet.act;
+    if (a && a.id !== lastAct) { lastAct = a.id; if (Date.now() - data.pet.at < 10000) play(a.type); }
+    $("sync").textContent = snap.metadata.fromCache ? "📴 Offline" : "";
+    render(); save();
+  }, e => { console.error(e); $("sync").textContent = "⚠️ Akses ditolak"; });
 }
-
-
-function spawnBubble(){
-
-  const container = document.getElementById("bubbleContainer");
-  if(!container) return;
-
-  const bubble = document.createElement("div");
-  bubble.classList.add("bubble");
-
-  const size = 8 + Math.random() * 20;
-  bubble.style.width = size + "px";
-  bubble.style.height = size + "px";
-
-  let x = Math.random() * window.innerWidth;
-  let y = window.innerHeight;
-
-  bubble.style.left = x + "px";
-  bubble.style.bottom = "0px";
-
-  container.appendChild(bubble);
-
-  const penguin = document.getElementById("bigPenguin");
-
-  let interval = setInterval(() => {
-
-    y += 2;
-    bubble.style.transform = `translateY(-${y}px)`;
-
-    const pRect = getPenguinRect();
-    const bRect = bubble.getBoundingClientRect();
-
-    if(pRect && bRect){
-
-      const dx = Math.abs((bRect.left + bRect.width/2) - (pRect.left + pRect.width/2));
-      const dy = Math.abs((bRect.top + bRect.height/2) - (pRect.top + pRect.height/2));
-
-      // 🎯 kalau kena penguin
-      if(dx < 40 && dy < 40){
-
-        clearInterval(interval);
-
-        bubble.classList.add("pop");
-
-        setTimeout(() => {
-          bubble.remove();
-        }, 200);
-      }
-    }
-
-    // hapus kalau keluar layar
-    if(y > window.innerHeight + 200){
-      clearInterval(interval);
-      bubble.remove();
-    }
-
-  }, 30);
-}
-
-
-// ======================================================
-// 12. GLOBAL BUTTON ACCESS
-// ======================================================
-window.feedPenguin = feedPenguin;
-window.petPenguin = petPenguin;
-window.toggleSleepPenguin = toggleSleepPenguin;
-window.sleepPenguin = sleepPenguin;
-window.wakePenguin = wakePenguin;
-
-window.bathPenguin = bathPenguin;
-
-function initGame(){
-  loadGame();        // ambil data dulu
-
-  clampStats();      // rapihin angka
-
-  updateCoinUI();
-  updateStatusUI();
-  initEyeSystem();
-
-  applySleepVisual?.();
-
-  // 🔥 WAJIB sync visual sleep
-  if(isSleeping){
-    document.querySelector(".penguin-room")?.classList.add("sleep-mode");
-    eyesSleepMode();
-  } else {
-    document.querySelector(".penguin-room")?.classList.remove("sleep-mode");
-    eyesWakeMode();
-  }
-
-  updateMudState?.();
-  updateHungerExpression?.();
-
-  isLoaded = true; // 🔥 INI PENTING BANGET
-}
-
-initGame();
+connect().catch(e => { console.error(e); $("sync").textContent = "📴 Offline"; });
