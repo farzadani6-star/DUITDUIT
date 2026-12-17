@@ -15,9 +15,113 @@
   <link rel="stylesheet" href="style.css">
 
   <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
 </head>
-<body>
+<body class="memuat">
+
+<!-- ===== LOADING ===== -->
+<div id="muat" role="status" aria-live="polite">
+<style>
+/* kalkulator & pinguin disembunyikan sampai loading selesai */
+body.memuat .container-penguin,
+body.memuat .finance-calc-float,
+body.memuat .finance-calc-box{opacity:0;visibility:hidden;pointer-events:none;transform:scale(.3)}
+body.tampil .container-penguin,
+body.tampil .finance-calc-float{animation:munculPop .7s cubic-bezier(.34,1.56,.64,1) both}
+body.tampil .finance-calc-float{animation-delay:.15s}
+@keyframes munculPop{from{opacity:0;transform:scale(.2) translateY(40px)}to{opacity:1;transform:none}}
+
+#muat{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:radial-gradient(circle at 50% 40%,#1e293b,#0f172a 70%);color:#fff;font-family:Poppins,system-ui,sans-serif;
+  transition:opacity .5s ease,visibility .5s}
+#muat.selesai{opacity:0;visibility:hidden}
+
+#muat .panggung{position:relative;width:150px;height:190px;display:grid;place-items:center}
+#muat .panggung::before{content:"";position:absolute;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,rgba(251,191,36,.35),transparent 70%);animation:denyut 1.4s ease-in-out infinite}
+#muat .wajah{position:relative;height:170px;width:auto;filter:drop-shadow(0 12px 18px rgba(0,0,0,.5));
+  animation:goyang 1.3s ease-in-out infinite;transform-origin:50% 100%}
+#muat.hore .wajah{animation:hore .6s cubic-bezier(.34,1.56,.64,1) both}
+#muat .bayang{position:absolute;bottom:0;width:80px;height:10px;border-radius:50%;background:rgba(0,0,0,.4);filter:blur(4px);animation:bayang 1.3s ease-in-out infinite}
+@keyframes goyang{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-12px) rotate(4deg)}}
+@keyframes bayang{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(.7);opacity:.25}}
+@keyframes denyut{0%,100%{transform:scale(.85);opacity:.5}50%{transform:scale(1.2);opacity:1}}
+@keyframes hore{0%{transform:scale(1)}45%{transform:scale(1.25) rotate(-6deg)}100%{transform:scale(1.1)}}
+
+#muat .persen{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#muat .persen small{font-size:18px;margin-left:2px;color:#fbbf24}
+#muat .garis{width:180px;height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
+#muat .garis i{display:block;height:100%;width:calc(var(--p,0)*1%);border-radius:6px;background:linear-gradient(90deg,#3b82f6,#f472b6)}
+#muat .pesan{min-height:18px;font-size:12px;color:#94a3b8;animation:pesanMasuk .35s ease both}
+@keyframes pesanMasuk{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#muat *,#muat *::before{animation:none!important}}
+</style>
+
+  <div class="panggung" aria-hidden="true">
+    <span class="bayang"></span>
+    <img class="wajah" src="wajah.png" alt="" onerror="this.outerHTML='<svg class=wajah width=120 height=120 viewBox=\'0 0 120 120\'><circle cx=60 cy=60 r=55 fill=#64C8F0 /><ellipse cx=60 cy=65 rx=42 ry=38 fill=#fff /><ellipse cx=60 cy=72 rx=18 ry=14 fill=#FF9A3C /><circle cx=42 cy=50 r=6 /><circle cx=78 cy=50 r=6 /></svg>'">
+  </div>
+  <div class="persen"><b id="muatAngka">0</b><small>%</small></div>
+  <div class="garis" aria-hidden="true"><i id="muatBar"></i></div>
+  <div class="pesan" id="muatPesan">Sabar, lagi ngitung duitt…</div>
+</div>
+<script>
+// persenan naik sesuai tahap yang beneran selesai; selesai saat data transaksi tampil
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = $("muat"), mulai = Date.now();
+  document.body.classList.add("memuat");
+
+  const PESAN = [[0,"Sabar, lagi ngitung duitt…"],[30,"Ngumpulin koin…"],[60,"Nyambung ke dompet…"],[90,"Dikit lagi…"],[100,"Siap! 🤑"]];
+  let target = 5, tampil = 0, selesai = false, pesanKini = -1;
+  const naik = n => { if (n > target) target = n; };
+
+  function frame() {
+    if (selesai) return;
+    if (target < 94) target = Math.min(94, target + 0.03);
+    const t = Math.min(target, Date.now() - mulai < 1500 ? 99 : 100);
+    tampil = Math.min(t, tampil + Math.max(0.12, (t - tampil) * 0.08));
+    const n = Math.floor(tampil);
+    $("muatAngka").textContent = n;
+    $("muatBar").style.setProperty("--p", tampil);
+    let k = 0; PESAN.forEach(([a], i) => { if (n >= a) k = i; });
+    if (k !== pesanKini) {
+      pesanKini = k;
+      const p = $("muatPesan"); p.style.animation = "none"; void p.offsetWidth; p.style.animation = "";
+      p.textContent = PESAN[k][1];
+    }
+    if (tampil >= 99.9 && t === 100) return beres();
+    requestAnimationFrame(frame);
+  }
+
+  function beres() {
+    selesai = true;
+    $("muatAngka").textContent = 100;
+    $("muatBar").style.setProperty("--p", 100);
+    $("muatPesan").textContent = PESAN[PESAN.length - 1][1];
+    el.classList.add("hore");
+    setTimeout(() => {
+      el.classList.add("selesai");
+      document.body.classList.remove("memuat");
+      document.body.classList.add("tampil");
+      setTimeout(() => el.remove(), 600);
+      setTimeout(() => document.body.classList.remove("tampil"), 1300);
+    }, 600);
+  }
+
+  requestAnimationFrame(frame);
+  setTimeout(() => naik(100), 8000);
+  document.addEventListener("DOMContentLoaded", () => {
+    naik(25);
+    const t = $("tbody");
+    if (t) new MutationObserver((_, o) => { o.disconnect(); naik(100); }).observe(t, { childList: true });
+  });
+  window.addEventListener("load", () => naik(50));
+  const cek = setInterval(() => { if (window.fb && window.db) { naik(70); clearInterval(cek); } }, 120);
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 
 <!-- Div Pembungkus + SVG Penguin -->
 <!-- HTML + SVG PENGUIN -->
@@ -140,153 +244,125 @@
 
 
 <!-- ==============================
-     HEALTHY ROUTINE PAGE
+     HEALTHY ROUTINE (rutinitas + kalender)
 ============================== -->
 <div id="page-sehat" class="page">
 
-  <div class="healthy-page">
-
-    <header class="healthy-header">
-      <div class="healthy-header-icon">
-        <svg viewBox="0 0 24 24" fill="none" width="34" height="34">
-          <path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.3 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"
-            stroke="currentColor" stroke-width="1.7"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-
-      <p class="healthy-eyebrow">YOUR DAILY SELF-CARE</p>
-      <h1>Healthy Routine</h1>
-      <p class="healthy-subtitle">Sedikit demi sedikit, jadi lebih sehat ♡</p>
-
-      <div class="healthy-date" id="healthyDate"></div>
-      <span class="healthy-day-badge" id="healthyDayBadge"></span>
-    </header>
-
-    <!-- PROGRESS -->
-    <section class="healthy-progress-card">
-      <div class="healthy-progress-top">
-        <div>
-          <span class="healthy-small-label">PROGRES HARI INI</span>
-          <h2 id="healthyProgressText">0 / 0 kegiatan</h2>
-        </div>
-        <div class="healthy-progress-circle" id="healthyProgressPercent">
-          0%
-        </div>
-      </div>
-
-      <div class="healthy-progress-track">
-        <div id="healthyProgressBar"></div>
-      </div>
-
-      <p id="healthyProgressMessage">
-        Yuk, mulai hari ini dengan semangat! 🌷
-      </p>
-    </section>
-
-    <!-- JADWAL OTOMATIS -->
-    <section class="healthy-schedule-card">
-      <div class="healthy-section-heading">
-        <div>
-          <span class="healthy-small-label">CHECKLIST HARIAN</span>
-          <h2 id="healthyScheduleTitle">Rutinitas Hari Ini</h2>
-        </div>
-        <span class="healthy-flower">✿</span>
-      </div>
-
-      <div id="healthyScheduleList"></div>
-
-      <div id="healthyCompleteMessage" class="healthy-complete-message"
-        style="display:none">
-        <span class="healthy-success-icon">♡</span>
-        <h3>Yeay, hari ini selesai!</h3>
-        <p>Bangga sama diri sendiri. Besok lanjut lagi, ya! 🌷</p>
-      </div>
-
-      <button
-        type="button"
-        id="healthyFinishBtn"
-        class="healthy-finish-btn"
-        disabled
-      >
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-          <path d="m5 12 4 4L19 6"
-            stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        Selesaikan Hari Ini
-      </button>
-
-      <p class="healthy-footnote">
-        Centang semua kegiatan untuk menyelesaikan rutinitas hari ini.
-      </p>
-    </section>
-
-    <section class="healthy-tip-card">
-      <span class="healthy-tip-icon">🌷</span>
-      <div>
-        <h3>Pengingat kecil untukmu</h3>
-        <p>Makan teratur, minum cukup, bergerak sesuai kemampuan,
-          dan jangan lupa istirahat. Nggak harus sempurna setiap hari.</p>
-      </div>
-    </section>
-<!-- KALENDER RIWAYAT SUKSES -->
-<section class="healthy-calendar-card">
-  <div class="healthy-calendar-heading">
-    <div>
-      <span class="healthy-small-label">YOUR PROGRESS</span>
-      <h2>Kalender Sukses</h2>
-      <p>Setiap centang adalah langkah kecil yang berarti ♡</p>
+  <header class="sh-head">
+    <div class="sh-logo">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>
+        <path d="M7 12h3l1.5-3 2.5 6 1.5-3H18"/>
+      </svg>
     </div>
-    <svg viewBox="0 0 24 24" width="32" height="32"
-      fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="5" width="18" height="16" rx="2"/>
-      <path d="M16 3v4M8 3v4M3 10h18"/>
-      <path d="m8 15 2 2 5-5"/>
-    </svg>
+    <p class="sh-eyebrow">RUTINITAS HARIAN</p>
+    <h1>Healthy Routine</h1>
+    <p class="sh-sub">Pilih sekali, muncul tiap hari ♡</p>
+  </header>
+
+  <!-- PILIH HARI -->
+  <div class="sh-date">
+    <button type="button" id="shPrev" aria-label="Hari sebelumnya">‹</button>
+    <button type="button" id="shMid" class="sh-mid">
+      <b id="shTanggal"></b>
+      <small id="shHint"></small>
+    </button>
+    <button type="button" id="shNext" aria-label="Hari berikutnya">›</button>
   </div>
 
-  <div class="healthy-calendar-controls">
-    <button type="button" id="healthyPrevMonth"
-      aria-label="Bulan sebelumnya">‹</button>
-    <h3 id="healthyCalendarMonth">Memuat kalender...</h3>
-    <button type="button" id="healthyNextMonth"
-      aria-label="Bulan berikutnya">›</button>
-  </div>
+  <!-- PROGRES -->
+  <section class="sh-hero">
+    <div class="sh-hero-top">
+      <div>
+        <p class="sh-hero-label">Progres</p>
+        <div class="sh-hero-amount" id="shCount">0 / 0</div>
+        <p class="sh-hero-label">kegiatan selesai</p>
+      </div>
+      <div class="sh-percent" id="shPersen">0%</div>
+    </div>
+    <div class="sh-track"><div id="shBar"></div></div>
+    <p class="sh-msg" id="shMsg"></p>
+  </section>
 
-  <div class="healthy-calendar-weekdays">
-    <span>Min</span><span>Sen</span><span>Sel</span>
-    <span>Rab</span><span>Kam</span><span>Jum</span>
-    <span>Sab</span>
-  </div>
+  <!-- DAFTAR HARI INI -->
+  <section class="sh-card">
+    <h3 class="sh-title">📋 Kegiatan hari ini</h3>
+    <p class="sh-status" id="shStatus" hidden></p>
+    <div class="sh-kerja">💼 Jam kerja 08.00–17.00 nggak perlu diisi</div>
+    <div id="shList" class="sh-list"></div>
+  </section>
 
-  <div id="healthyCalendarGrid" class="healthy-calendar-grid"></div>
+  <!-- PILIH RUTINITAS -->
+  <section class="sh-card">
+    <h3 class="sh-title">⚡ Pilih rutinitas</h3>
 
-  <p id="healthyCalendarStatus" class="healthy-calendar-status">
-    Menghubungkan ke Firestore...
-  </p>
+    <label class="sh-switch">
+      <input type="checkbox" id="shUlang" checked>
+      <span><b>📌 Ulangi tiap hari</b><small>Yang dipilih otomatis muncul besok, nggak perlu input lagi</small></span>
+    </label>
 
-  <div class="healthy-calendar-legend">
-    <span class="healthy-legend-check">✓</span>
-    <span>Semua rutinitas selesai</span>
-  </div>
-</section>
+    <div class="sh-tabs" id="shTabs">
+      <button type="button" data-tab="pagi">🌤️ Pagi</button>
+      <button type="button" data-tab="siang">💼 Siang</button>
+      <button type="button" data-tab="malam">🌙 Malam</button>
+    </div>
+    <p class="sh-note" id="shTabNote"></p>
+    <div class="sh-chips" id="shChips"></div>
 
-  </div>
+    <div class="sh-sep"><span>atau tulis sendiri</span></div>
+
+    <input type="text" id="shTeks" maxlength="120" autocomplete="off"
+      placeholder="mis. Skincare, baca buku">
+    <div class="sh-row">
+      <label class="sh-waktu">
+        <span>Jam (opsional)</span>
+        <input type="time" id="shWaktu">
+      </label>
+      <button type="button" id="shTambah" class="sh-add">+ Tambah</button>
+    </div>
+  </section>
+
+  <!-- KALENDER -->
+  <section class="sh-card">
+    <h3 class="sh-title">📅 Kalender Sehat</h3>
+    <div class="sh-stats">
+      <div><small>Hari sukses bulan ini</small><b id="shSukses">0</b></div>
+      <div><small>🔥 Beruntun</small><b id="shStreak">0 hari</b></div>
+    </div>
+    <div class="sh-cal-ctrl">
+      <button type="button" id="shBlnPrev" aria-label="Bulan sebelumnya">‹</button>
+      <b id="shBulan"></b>
+      <button type="button" id="shBlnNext" aria-label="Bulan berikutnya">›</button>
+    </div>
+    <div class="sh-wd"><span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span></div>
+    <div class="sh-grid" id="shGrid"></div>
+    <div class="sh-legend">
+      <span><i class="lg ok">✓</i> Semua selesai</span>
+      <span><i class="lg part"></i> Sebagian</span>
+      <span><i class="lg today"></i> Hari ini</span>
+    </div>
+  </section>
+
 </div>
 
+<div id="page-belanja" class="page">
+<h1 class="page-title">💰 Belanja & Goals</h1>
 
+<section class="nota-panel">
+  <h3>🧾 Scan Nota</h3>
+  <p>Foto nota, barang dan harganya otomatis masuk List Belanja.</p>
+  <button type="button" id="notaBtn" onclick="document.getElementById('notaInput').click()">📷 Pilih / foto nota</button>
+  <input type="file" id="notaInput" accept="image/*" hidden onchange="scanNota(this)">
+  <p id="notaStatus" role="status"></p>
+</section>
 
-  
-  <div id="page-belanja" class="page">
 <div class="keranjang">
-    <h1>💰 Belanja & Goals</h1>
+  <h3>🛒 List Belanja</h3>
   <!-- INPUT NAMA SAJA -->
   <input type="text" id="namaBelanja" placeholder="Nama Belanjaan">
 
   <button type="button" onclick="addCartItem()">+ Tambah Barang</button>
-  <button type="button" onclick="saveCartToFinance()">Simpan Belanja</button>
+  <button type="button" onclick="saveCartToFinance()">✅ Masukkan ke Laporan</button>
 
   <table>
     <thead>
@@ -309,6 +385,73 @@
   💰 Saldo Utama:
   <span id="saldoGoalText">Rp 0</span>
 </div>
+<!-- ===== PANEL PAYLATER ===== -->
+<section class="pl-panel" id="paylaterPanel">
+  <div class="pl-top">
+    <div class="pl-brand">
+      <span class="pl-logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
+      <div><h3>Paylater</h3><small>Semua cicilanmu, satu tempat</small></div>
+    </div>
+    <button type="button" class="pl-add" data-act="add">+ Tambah</button>
+  </div>
+
+  <div class="pl-stats">
+    <div><small>Sisa semua cicilan</small><b id="plSisaAll">Rp 0</b></div>
+    <div><small>Paylater aktif</small><b id="plAktif">0</b></div>
+  </div>
+
+  <button type="button" class="pl-scan" data-act="scan">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/></svg>
+    <span>Scan dari foto tagihan</span>
+  </button>
+  <input type="file" id="plScanInput" accept="image/*" hidden>
+
+  <div class="pl-form" id="plForm" hidden>
+    <h4 id="plFormTitle">Paylater baru</h4>
+
+    <label class="pl-field"><span>Nama toko</span>
+      <input id="plfMerchant" type="text" autocomplete="off" placeholder="mis. Maju Bersama Maju Hardware"></label>
+
+    <label class="pl-field"><span>Barang yang dicicil</span>
+      <input id="plfProduk" type="text" autocomplete="off" placeholder="mis. Maju Protec"></label>
+
+    <div class="pl-two">
+      <label class="pl-field"><span>Produk lainnya</span>
+        <input id="plfLainnya" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+      <label class="pl-field"><span>Cicilan per bulan</span>
+        <input id="plfNominal" type="text" inputmode="numeric" autocomplete="off" placeholder="807.000"></label>
+    </div>
+
+    <div class="pl-field"><span>Tenor (bulan)</span>
+      <div class="pl-chips" id="plfChips">
+        <button type="button" data-act="tenor" data-v="3">3</button>
+        <button type="button" data-act="tenor" data-v="6">6</button>
+        <button type="button" data-act="tenor" data-v="9">9</button>
+        <button type="button" data-act="tenor" data-v="12">12</button>
+        <button type="button" data-act="tenor" data-v="18">18</button>
+        <button type="button" data-act="tenor" data-v="24">24</button>
+      </div>
+      <input id="plfTenor" type="number" inputmode="numeric" min="1" max="60" placeholder="atau ketik sendiri">
+    </div>
+
+    <label class="pl-field"><span>Jatuh tempo cicilan pertama</span>
+      <input id="plfMulai" type="date"></label>
+
+    <label class="pl-switch"><input type="checkbox" id="plfAsuransi" checked><span>Dilindungi asuransi</span></label>
+
+    <p class="pl-scan-note" id="plScanNote" hidden></p>
+
+    <div class="pl-preview" id="plfPreview">Isi nominal dan tenor untuk lihat ringkasan.</div>
+
+    <div class="pl-form-actions">
+      <button type="button" class="pl-ghost" data-act="cancel">Batal</button>
+      <button type="button" class="pl-save" data-act="save">Simpan</button>
+    </div>
+  </div>
+
+  <div id="plPlans" class="pl-plans"></div>
+</section>
+
 <div class="goals-box">
 
   <h3>💖 Tabungan Goals</h3>
@@ -345,7 +488,7 @@
     <h3 id="saldo">Rp 0</h3>
   </div>
 </div>
-      <form id="form">
+      <form id="form" class="lap-panel">
     <input type="date" id="tanggalInput">
     <input type="text" id="ket" placeholder="Keterangan" required>
 
@@ -362,6 +505,10 @@
   <option value="sulala">SULALA</option>
   <option value="surere">SURERE</option>
 </select>
+
+    <button type="button" id="buktiBtn" onclick="document.getElementById('buktiInput').click()">📷 Scan bukti</button>
+    <input type="file" id="buktiInput" accept="image/*" hidden onchange="scanBukti(this)">
+    <p id="buktiStatus" role="status" hidden></p>
 
     <!-- KATEGORI -->
     <select id="kategori" style="display:none;">
@@ -402,7 +549,9 @@
   <div id="riwayatTabungan"></div>
 </div> 
   <!-- ================= TABEL ================= -->
-  <div class="table-wrapper">
+  <div class="table-wrapper lap-panel">
+  <h3>Transaksi harian</h3>
+  <div class="lap-hari" id="lapHari"></div>
 
   <table>
     <thead>
@@ -599,13 +748,22 @@ window.fb = {
 
 };
 
+// database khusus halaman Sehat
+window.dbSehat = getFirestore(initializeApp({
+  apiKey: "AIzaSyCWJcAO5VBb4fTjurR6jBKFK0D5p3uj2E4",
+  authDomain: "duit-6d8a8.firebaseapp.com",
+  projectId: "duit-6d8a8",
+  storageBucket: "duit-6d8a8.firebasestorage.app",
+  messagingSenderId: "294971040567",
+  appId: "1:294971040567:web:bc481d4e8e13ce968430b2"
+}, "sehat"));
+
 console.log("🔥 Firebase Ready & Realtime Enabled");
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 
 
-<script src="script.js"></script>
 <div id="toast" class="toast"></div>
 
 <input type="file" id="photoInput" accept="image/*" style="display:none;">
@@ -675,6 +833,8 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
 
     <div class="finance-calc-actions">
 
+      <button type="button" class="fc-geser" aria-label="Geser kalkulator">✥</button>
+
       <!-- MINIMIZE -->
       <button
         class="finance-calc-mini-btn"
@@ -699,6 +859,9 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
        CONTENT
   ========================== -->
 
+  <div class="fc-pegang fc-kiri" aria-label="Ubah lebar"></div>
+  <div class="fc-pegang fc-bawah" aria-label="Ubah tinggi"></div>
+
   <div id="financeCalcContent">
 
     <!-- DISPLAY -->
@@ -715,138 +878,25 @@ console.log("🔥 Firebase Ready & Realtime Enabled");
     ========================== -->
 
     <div class="finance-calc-grid">
-
-      <!-- ROW 1 -->
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('7')"
-      >
-        7
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('8')"
-      >
-        8
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('9')"
-      >
-        9
-      </button>
-
-      <button
-        class="finance-calc-btn finance-calc-operator"
-        onclick="financeCalcInput('/')"
-      >
-        ÷
-      </button>
-
-      <!-- ROW 2 -->
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('4')"
-      >
-        4
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('5')"
-      >
-        5
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('6')"
-      >
-        6
-      </button>
-
-      <button
-        class="finance-calc-btn finance-calc-operator"
-        onclick="financeCalcInput('*')"
-      >
-        ×
-      </button>
-
-      <!-- ROW 3 -->
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('1')"
-      >
-        1
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('2')"
-      >
-        2
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('3')"
-      >
-        3
-      </button>
-
-      <button
-        class="finance-calc-btn finance-calc-operator"
-        onclick="financeCalcInput('-')"
-      >
-        −
-      </button>
-
-      <!-- ROW 4 -->
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('0')"
-      >
-        0
-      </button>
-
-      <button
-        class="finance-calc-btn"
-        onclick="financeCalcInput('.')"
-      >
-        ,
-      </button>
-
-      <!-- BACKSPACE -->
-      <button
-        class="finance-calc-btn finance-calc-backspace"
-        onclick="financeCalcBackspace()"
-      >
-        ⌫
-      </button>
-
-      <button
-        class="finance-calc-btn finance-calc-operator"
-        onclick="financeCalcInput('+')"
-      >
-        +
-      </button>
-
+      <button type="button" class="finance-calc-btn fc-fungsi" onclick="financeCalcClear()">C</button>
+      <button type="button" class="finance-calc-btn fc-fungsi" onclick="financeCalcBackspace()">⌫</button>
+      <button type="button" class="finance-calc-btn fc-op" onclick="financeCalcInput('/')">÷</button>
+      <button type="button" class="finance-calc-btn fc-op" onclick="financeCalcInput('*')">×</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('7')">7</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('8')">8</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('9')">9</button>
+      <button type="button" class="finance-calc-btn fc-op" onclick="financeCalcInput('-')">−</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('4')">4</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('5')">5</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('6')">6</button>
+      <button type="button" class="finance-calc-btn fc-op" onclick="financeCalcInput('+')">+</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('1')">1</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('2')">2</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('3')">3</button>
+      <button type="button" class="finance-calc-btn fc-sama" onclick="financeCalculate()">=</button>
+      <button type="button" class="finance-calc-btn fc-nol" onclick="financeCalcInput('0')">0</button>
+      <button type="button" class="finance-calc-btn " onclick="financeCalcInput('.')">,</button>
     </div>
-
-    <!-- BIG EQUAL -->
-    <button class="finance-calc-btn" style="width:100%;margin-bottom:8px" onclick="financeCalcClear()">C</button>
-    <button
-      class="finance-calc-equal-big"
-      onclick="financeCalculate()"
-    >
-      =
-    </button>
-
-    <!-- ==========================
-         HISTORY
-    ========================== -->
 
     <div class="finance-calc-history">
 
@@ -1109,6 +1159,8 @@ stroke-linejoin="round">
 </div>
 
 
+
+<script src="script.js"></script>
 
 </body>
 </html>

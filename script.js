@@ -517,6 +517,7 @@ function editData(id) {
   }
 
   ownerSelect.value = item.owner || "";
+  syncPemilik();
   tampilkanInputKategori();
   editId = id;
 }
@@ -715,80 +716,28 @@ function render(
   // RENDER TABLE
   // ==========================
   list.forEach(item => {
-
-    // jam
-    const jam =
-      new Date(item.tanggal)
-      .toLocaleTimeString(
-        "id-ID",
-        {
-          hour:"2-digit",
-          minute:"2-digit"
-        }
-      );
+    const jam = new Date(item.tanggal)
+      .toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    const masuk = item.tipe === "masuk";
+    const info = [jam, item.kategori, item.owner,
+      isTabungan(item) ? "ambil tabungan" : ""]
+      .filter(v => v && v !== "-").join(" · ");
 
     tbody.innerHTML += `
-
-      <tr>
-
-        <td>
-          ${no++}
-        </td>
-
-        <td>
-
-          <div>
-            ${item.ket}
-          </div>
-
-          <small
-            style="
-              opacity:.6;
-              font-size:11px;
-            "
-          >
-            ${jam}
-          </small>
-
-        </td>
-
-<td class="${item.tipe}">
-  ${isTabungan(item) ? "ambil tabungan" : item.tipe}
-</td>
-
-<td>
-  ${item.owner || "-"}
-</td>
-
-<td>
-  ${item.kategori}
-</td>
-
-        <td>
-          ${formatRupiah(item.jumlah)}
-        </td>
-
-        <td>
-
-          <button
-            onclick="editData('${item.id}')"
-          >
-            ✏️
-          </button>
-
-          <button
-            onclick="deleteData('${item.id}')"
-          >
-            🗑️
-          </button>
-
-        </td>
-
-      </tr>
-
-    `;
-
+      <tr><td class="trx ${masuk ? "in" : "out"}">
+        <span class="trx-ikon">${masuk ? "↓" : "↑"}</span>
+        <div class="trx-teks"><b>${item.ket}</b><small>${info}</small></div>
+        <strong>${masuk ? "+" : "−"}Rp ${Number(item.jumlah).toLocaleString("id-ID")}</strong>
+        <div class="trx-aksi">
+          <button onclick="editData('${item.id}')">Edit</button>
+          <button onclick="deleteData('${item.id}')">Hapus</button>
+        </div>
+      </td></tr>`;
   });
+
+  if (!list.length) {
+    tbody.innerHTML += `<tr><td class="trx-kosong">Belum ada transaksi di tanggal ini.</td></tr>`;
+  }
 
   // ==========================
   // SALDO
@@ -938,26 +887,7 @@ fb.setDoc(
   // ==========================
   // BULAN CHART
   // ==========================
-  const namaBulan = [
-
-    "Jan","Feb","Mar","Apr",
-
-    "Mei","Jun","Jul","Agu",
-
-    "Sep","Okt","Nov","Des"
-
-  ];
-
-  bulanChart.data.labels =
-
-    Object.keys(bulanMap)
-    .map(i => namaBulan[i]);
-
-  bulanChart.data.datasets[0].data =
-
-    Object.values(bulanMap);
-
-  bulanChart.update();
+  updateIncomeChart();
 
   // ==========================
   // BOROS
@@ -2023,7 +1953,12 @@ function renderCart() {
 // ==========================
 // SAVE KE KEUANGAN
 // ==========================
+let savingCart = false;
 async function saveCartToFinance() {
+  if (savingCart) return;
+  if (!cart.some(i => i.checked)) return showToast("Centang dulu barangnya");
+  savingCart = true;
+  try {
   for (let item of cart) {
     if (!item.checked) continue;
 
@@ -2040,6 +1975,12 @@ async function saveCartToFinance() {
   }
 
   showToast("Cihuyyy!");
+  } catch (err) {
+    console.error(err);
+    showToast("Gagal menyimpan, coba lagi");
+  } finally {
+    savingCart = false;
+  }
 }
 window.saveCartToFinance = saveCartToFinance;
 // ==========================
@@ -2951,7 +2892,7 @@ async function tambahGoal() {
 // NABUNG KE GOAL (FIXED)
 // ==========================
 async function nabungGoal(id) {
-  const value = parseInt(prompt("Masukkan jumlah nabung:"));
+  const value = parseInt((prompt("Masukkan jumlah nabung:") || "").replace(/\D/g, ""), 10);
 
   if (!value || value <= 0) return;
 
@@ -3164,10 +3105,14 @@ function updateIncomeChart() {
     bulanChart.data.datasets = [
       {
         label: "Pemasukan Sulala",
+        backgroundColor: "#3b82f6",
+        borderColor: "#3b82f6",
         data: allKeys.map(i => sulalaMap[i] || 0)
       },
       {
         label: "Pemasukan Surere",
+        backgroundColor: "#f97316",
+        borderColor: "#f97316",
         data: allKeys.map(i => surereMap[i] || 0)
       }
     ];
@@ -3238,10 +3183,14 @@ function updateIncomeChart() {
     bulanChart.data.datasets = [
       {
         label: "Pemasukan Sulala",
+        backgroundColor: "#3b82f6",
+        borderColor: "#3b82f6",
         data: paged.map(t => sulalaMap[t] || 0)
       },
       {
         label: "Pemasukan Surere",
+        backgroundColor: "#f97316",
+        borderColor: "#f97316",
         data: paged.map(t => surereMap[t] || 0)
       }
     ];
@@ -4395,644 +4344,383 @@ window.addEventListener("load", () => {
 });
 
 /* ============================================
-   HEALTHY ROUTINE + SUCCESS CALENDAR
-   Firebase Firestore + localStorage backup
-   Collection: healthy_routine
+   HEALTHY ROUTINE: rutinitas tetap + kalender
+   Firestore project duit-6d8a8, collection "healthy_routine"
+   - tipe "rutin"  : rutinitas tetap (muncul tiap hari sejak "mulai")
+   - tipe "centang": rutin yang dicentang pada tanggal tertentu
+   - tipe "tugas"  : kegiatan sekali jalan di satu tanggal
 ============================================ */
-
 (() => {
   "use strict";
-
   const $ = id => document.getElementById(id);
-  const STORAGE_KEY = "healthyRoutine_v1";
-  const COLLECTION = "healthy_routine";
+  if (!$("page-sehat")) return;
 
-  let todayKey = "";
-  let todayData = { checked: {}, finished: false };
-  let history = {};
-  let calendarDate = new Date();
-  let busy = false;
-  let initialized = false;
+  const COL = "healthy_routine";
 
-  // ==========================================
-  // JADWAL RUTINITAS
-  // ==========================================
+  // Database khusus halaman Sehat (project duit-6d8a8), diisi di index.html.
+  // Data keuangan tetap di project lama.
+  let db;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  const pad = n => String(n).padStart(2, "0");
+  const kunci = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dariKunci = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+  const hariIni = () => kunci(new Date());
+  const cid = (tgl, id) => `c_${tgl}_${id}`;
 
-  const workdaySchedule = [
-    {
-      group: "🌤️ Rutinitas Pagi",
-      tasks: [
-        ["06.00–06.05", "Bangun tidur dan merapikan tempat tidur"],
-        ["06.05–06.10", "Minum air putih sesuai kebutuhan"],
-        ["06.10–06.20", "Peregangan ringan"],
-        ["06.20–06.40", "Mandi dan perawatan diri"],
-        ["06.40–06.50", "Sarapan bergizi"],
-        ["06.50–07.00", "Bersiap berangkat kerja"]
-      ]
-    },
-    {
-      group: "💼 Saat Bekerja",
-      tasks: [
-        ["09.30", "Istirahat sejenak dan bergerak ringan"],
-        ["12.00–12.30", "Makan siang dengan tenang"],
-        ["15.00", "Istirahat dan camilan jika lapar"],
-        ["Sepanjang hari", "Minum air secara teratur sesuai kebutuhan"]
-      ]
-    },
-    {
-      group: "🌷 Sore dan Malam",
-      tasks: [
-        ["17.00–18.00", "Perjalanan pulang dan beristirahat"],
-        ["18.00–18.30", "Makan malam bergizi"],
-        ["18.30–19.00", "Latihan ringan sesuai jadwal hari ini"],
-        ["19.00–20.30", "Waktu santai dan kegiatan pribadi"],
-        ["20.30–20.45", "Perawatan diri dan menyikat gigi"],
-        ["20.45–21.15", "Relaksasi dan persiapan tidur"],
-        ["21.15–21.30", "Mulai tidur agar tubuh cukup istirahat"]
-      ]
-    }
+  // pilihan rutinitas: [jam, kegiatan]. Jam kerja 08.00-17.00 sengaja tidak diisi.
+  const PRESET = {
+    pagi: [
+      ["06:00", "Bangun & minum air putih"],
+      ["06:10", "Peregangan ringan"],
+      ["06:30", "Olahraga pagi (jalan / jogging)"],
+      ["06:50", "Mandi & skincare"],
+      ["07:15", "Sarapan bergizi"],
+      ["07:40", "Cek barang bawaan kerja"]
+    ],
+    siang: [
+      ["10:00", "Minum air putih"],
+      ["10:15", "Peregangan di kursi"],
+      ["12:00", "Makan siang tenang"],
+      ["12:30", "Jalan santai 10 menit"],
+      ["15:00", "Camilan sehat (buah / kacang)"],
+      ["15:15", "Istirahat mata (lihat jauh 20 detik)"]
+    ],
+    malam: [
+      ["17:30", "Istirahat sebentar setelah pulang"],
+      ["18:00", "Makan malam"],
+      ["18:30", "Olahraga (kekuatan / cardio)"],
+      ["19:30", "Mandi & bersih-bersih"],
+      ["20:00", "Waktu santai / hobi"],
+      ["20:30", "Siapkan baju & tas besok"],
+      ["21:00", "Skincare & sikat gigi"],
+      ["21:30", "Matikan layar & relaksasi"],
+      ["22:00", "Tidur"]
+    ]
+  };
+  const CATATAN = {
+    pagi: "Sebelum berangkat kerja. Tap yang mau kamu lakukan.",
+    siang: "Jam kerja 08.00–17.00 nggak perlu diisi. Ini cuma pilihan buat jeda kerja.",
+    malam: "Setelah pulang kerja. Tap yang mau kamu lakukan."
+  };
+  const GRUP = [
+    ["pagi", "🌤️ Pagi"],
+    ["siang", "💼 Siang (jam kerja)"],
+    ["malam", "🌙 Malam"],
+    ["lain", "📝 Tanpa jam"]
   ];
+  const blok = w => !w ? "lain" : w < "08:00" ? "pagi" : w < "17:00" ? "siang" : "malam";
 
-  const sundaySchedule = [
-    {
-      group: "☀️ Minggu yang Santai",
-      tasks: [
-        ["07.00–07.15", "Bangun santai dan minum air"],
-        ["07.15–07.25", "Peregangan ringan"],
-        ["07.30–08.00", "Sarapan bergizi"],
-        ["08.00–08.30", "Jalan santai sesuai kemampuan"],
-        ["09.00–11.30", "Waktu bebas dan kegiatan pribadi"]
-      ]
-    },
-    {
-      group: "🌸 Isi Energi Kembali",
-      tasks: [
-        ["12.00–13.00", "Makan siang dan istirahat"],
-        ["13.00–15.00", "Waktu santai atau tidur siang"],
-        ["15.30–16.00", "Peregangan atau aktivitas menyenangkan"],
-        ["18.00–18.30", "Makan malam"],
-        ["20.30–20.45", "Perawatan diri dan menyikat gigi"],
-        ["21.00–21.30", "Relaksasi dan persiapan tidur"]
-      ]
-    }
-  ];
+  const ICON_DEL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
 
-  // ==========================================
-  // TANGGAL DAN JADWAL
-  // ==========================================
+  let hari = hariIni();
+  let bulan = new Date(dariKunci(hari).getFullYear(), dariKunci(hari).getMonth(), 1);
+  let tab = "pagi";
+  let rutin = [], tugas = [], centang = new Set();
+  let mulaiDipanggil = false;
 
-  function dateKey(date = new Date()) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
+  // ---------- data per hari ----------
+  const aktif = (r, d) => (r.mulai || "") <= d && (!r.berhenti || d < r.berhenti);
 
-  function scheduleFor(date = new Date()) {
-    const sunday = date.getDay() === 0;
-
-    // Salin jadwal agar perubahan tidak mengubah jadwal asli.
-    const groups = JSON.parse(JSON.stringify(
-      sunday ? sundaySchedule : workdaySchedule
-    ));
-
-    if (!sunday) {
-      const exercise = groups[2].tasks.find(
-        task => task[1].startsWith("Latihan ringan")
-      );
-
-      if (exercise) {
-        if ([1, 3, 5].includes(date.getDay())) {
-          exercise[1] = "Latihan kekuatan ringan 20–30 menit";
-          exercise[2] =
-            "Contoh: squat ke kursi, glute bridge, wall push-up dan bird-dog. Sesuaikan kemampuan.";
-        } else {
-          exercise[1] = "Jalan ringan atau peregangan 10–20 menit";
-          exercise[2] =
-            "Hari pemulihan, tidak perlu memaksakan latihan.";
-        }
-      }
-    }
-
-    return { sunday, groups };
-  }
-
-  function taskCount(date = new Date()) {
-    return scheduleFor(date).groups.reduce(
-      (total, group) => total + group.tasks.length,
-      0
-    );
-  }
-
-  function countChecked(data, date) {
-    let index = 0;
-    let count = 0;
-
-    scheduleFor(date).groups.forEach(group => {
-      group.tasks.forEach(() => {
-        if (data?.checked?.[`healthy-task-${index}`]) {
-          count++;
-        }
-        index++;
-      });
+  function itemsHari(d) {
+    const out = [];
+    rutin.forEach(r => {
+      if (aktif(r, d)) out.push({ kind: "rutin", id: r.id, teks: r.teks, waktu: r.waktu || "",
+        createdAt: r.createdAt || 0, selesai: centang.has(cid(d, r.id)) });
     });
-
-    return count;
-  }
-
-  function isSuccess(data, date) {
-    return data?.finished === true &&
-      countChecked(data, date) === taskCount(date) &&
-      taskCount(date) > 0;
-  }
-
-  function formatToday() {
-    return new Intl.DateTimeFormat("id-ID", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    }).format(new Date());
-  }
-
-  // ==========================================
-  // LOCAL BACKUP
-  // ==========================================
-
-  function readLocal() {
-    try {
-      return JSON.parse(
-        localStorage.getItem(STORAGE_KEY) || "{}"
-      );
-    } catch (error) {
-      console.warn("Gagal membaca backup lokal:", error);
-      return {};
-    }
-  }
-
-  function saveLocal(key, data) {
-    try {
-      const all = readLocal();
-      all[key] = data;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-    } catch (error) {
-      console.warn("Gagal menyimpan backup lokal:", error);
-    }
-  }
-
-  // ==========================================
-  // FIREBASE
-  // ==========================================
-
-  function firebaseReady() {
-    return !!(
-      window.db &&
-      window.fb &&
-      window.fb.doc &&
-      window.fb.setDoc &&
-      window.fb.getDocs &&
-      window.fb.collection
-    );
-  }
-
-  async function getFirestoreHistory() {
-    if (!firebaseReady()) {
-      throw new Error("Firebase belum siap.");
-    }
-
-    const snapshot = await window.fb.getDocs(
-      window.fb.collection(window.db, COLLECTION)
-    );
-
-    const result = {};
-
-    snapshot.forEach(item => {
-      result[item.id] = item.data();
+    tugas.forEach(t => {
+      if (t.tanggal === d) out.push({ kind: "tugas", id: t.id, teks: t.teks, waktu: t.waktu || "",
+        createdAt: t.createdAt || 0, selesai: !!t.selesai });
     });
-
-    return result;
+    return out.sort((a, b) =>
+      (a.waktu || "99:99").localeCompare(b.waktu || "99:99") || a.createdAt - b.createdAt);
   }
 
-  async function saveFirestoreDay(key, data) {
-    if (!firebaseReady()) {
-      throw new Error("Firebase belum siap.");
+  function hitung(d) {
+    const l = itemsHari(d);
+    return { total: l.length, done: l.filter(i => i.selesai).length };
+  }
+  const sukses = d => { const h = hitung(d); return h.total > 0 && h.done === h.total; };
+
+  function streak() {
+    const d = new Date();
+    if (!sukses(kunci(d))) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while (n < 366 && sukses(kunci(d))) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+
+  // ---------- render ----------
+  function renderHari() {
+    const list = itemsHari(hari);
+    const { total, done } = hitung(hari);
+    const persen = total ? Math.round(done / total * 100) : 0;
+
+    $("shTanggal").textContent = new Intl.DateTimeFormat("id-ID", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric"
+    }).format(dariKunci(hari));
+    $("shHint").textContent = hari === hariIni() ? "Hari ini" : "Ketuk untuk ke hari ini";
+
+    $("shCount").textContent = `${done} / ${total}`;
+    $("shPersen").textContent = persen + "%";
+    $("shBar").style.width = persen + "%";
+    $("shMsg").textContent = !total
+      ? "Belum ada kegiatan. Pilih rutinitas di bawah ya 🌷"
+      : done === total ? "Mantap, semua kegiatan selesai! 🎉"
+      : done === 0 ? "Yuk mulai satu per satu 💪"
+      : "Bagus, lanjutkan ya 💗";
+
+    if (!total) {
+      $("shList").innerHTML = `<div class="sh-empty"><b>Belum ada kegiatan</b>Pilih rutinitas atau tulis sendiri di bawah.</div>`;
+      return;
     }
-
-    const record = {
-      date: key,
-      checked: data.checked || {},
-      finished: !!data.finished,
-      updatedAt: new Date().toISOString()
-    };
-
-    await window.fb.setDoc(
-      window.fb.doc(window.db, COLLECTION, key),
-      record,
-      { merge: true }
-    );
-
-    history[key] = record;
-  }
-
-  async function loadToday() {
-    todayKey = dateKey();
-
-    const local = readLocal();
-    const localData = local[todayKey] || {
-      checked: {},
-      finished: false
-    };
-
-    history = await getFirestoreHistory();
-
-    // Jika data tanggal ini belum ada di Firestore,
-    // gunakan backup lokal lalu migrasikan ke Firestore.
-    if (!history[todayKey]) {
-      todayData = {
-        checked: localData.checked || {},
-        finished: !!localData.finished
-      };
-
-      await saveFirestoreDay(todayKey, todayData);
-    } else {
-      const cloudData = history[todayKey];
-
-      todayData = {
-        checked: cloudData.checked || {},
-        finished: !!cloudData.finished
-      };
-
-      saveLocal(todayKey, todayData);
-    }
-  }
-
-  // ==========================================
-  // RENDER CHECKLIST
-  // ==========================================
-
-  function renderSchedule() {
-    const list = $("healthyScheduleList");
-    if (!list) return;
-
-    const { sunday, groups } = scheduleFor(new Date());
-
-    $("healthyDate").textContent = formatToday();
-
-    $("healthyDayBadge").textContent = sunday
-      ? "🌼 Hari Minggu • Libur"
-      : "🌷 Senin–Sabtu • Hari Kerja";
-
-    $("healthyScheduleTitle").textContent = sunday
-      ? "Rutinitas Hari Libur"
-      : "Rutinitas Hari Kerja";
-
-    let html = "";
-    let index = 0;
-
-    groups.forEach(group => {
-      html += `
-        <div class="healthy-task-group">
-          <h3>${group.group}</h3>
-        </div>
-      `;
-
-      group.tasks.forEach(task => {
-        const id = `healthy-task-${index}`;
-        const checked = !!todayData.checked[id];
-
-        html += `
-          <label class="healthy-task" for="${id}">
-            <input
-              type="checkbox"
-              id="${id}"
-              data-healthy-task="${id}"
-              ${checked ? "checked" : ""}
-              ${todayData.finished ? "disabled" : ""}
-            >
-
-            <span class="healthy-task-copy">
-              <span class="healthy-task-time">${task[0]}</span>
-              <span class="healthy-task-name">${task[1]}</span>
-              ${task[2]
-                ? `<span class="healthy-task-note">${task[2]}</span>`
-                : ""}
-            </span>
+    $("shList").innerHTML = GRUP.map(([g, judul]) => {
+      const isi = list.filter(i => blok(i.waktu) === g);
+      if (!isi.length) return "";
+      return `<p class="sh-grup">${judul}</p>` + isi.map(i => `
+        <div class="sh-item">
+          <label class="sh-check">
+            <input type="checkbox" data-k="${i.kind}" data-id="${esc(i.id)}" ${i.selesai ? "checked" : ""}>
+            <span class="sh-text">${esc(i.teks)}${i.kind === "rutin" ? "<small>📌 Tiap hari</small>" : ""}</span>
           </label>
-        `;
-
-        index++;
-      });
-    });
-
-    list.innerHTML = html;
-    updateProgress();
+          ${i.waktu ? `<span class="sh-time">${esc(i.waktu)}</span>` : ""}
+          <button type="button" class="sh-del" data-hapus="${esc(i.id)}" data-k="${i.kind}" aria-label="Hapus">${ICON_DEL}</button>
+        </div>`).join("");
+    }).join("");
   }
 
-  function updateProgress() {
-    const list = $("healthyScheduleList");
-    if (!list) return;
+  // jam pilihan rutinitas yang diubah sendiri (disimpan per nama kegiatan)
+  const KUNCI_JAM = "healthyJam";
+  let jamKu = {};
+  try { jamKu = JSON.parse(localStorage.getItem(KUNCI_JAM)) || {}; } catch {}
+  Object.values(PRESET).forEach(l => l.forEach(p => { if (jamKu[p[1]]) p[0] = jamKu[p[1]]; }));
 
-    const inputs = [
-      ...list.querySelectorAll("input[data-healthy-task]")
-    ];
-
-    const checked = inputs.filter(input => input.checked).length;
-    const total = inputs.length;
-    const percent = total
-      ? Math.round(checked / total * 100)
-      : 0;
-
-    $("healthyProgressText").textContent =
-      `${checked} / ${total} kegiatan`;
-
-    $("healthyProgressPercent").textContent = `${percent}%`;
-    $("healthyProgressBar").style.width = `${percent}%`;
-
-    $("healthyProgressMessage").textContent =
-      percent === 100
-        ? "Luar biasa! Semua kegiatan sudah dicentang. ♡"
-        : checked === 0
-          ? "Yuk, mulai hari ini dengan semangat! 🌷"
-          : "Bagus! Sedikit demi sedikit, lanjutkan ya. 💗";
-
-    const button = $("healthyFinishBtn");
-    button.disabled =
-      total === 0 ||
-      checked !== total ||
-      todayData.finished ||
-      busy;
-
-    button.innerHTML = todayData.finished
-      ? "♡ Hari Ini Sudah Selesai"
-      : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-          <path d="m5 12 4 4L19 6"
-            stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg> Selesaikan Hari Ini`;
-
-    $("healthyCompleteMessage").style.display =
-      todayData.finished ? "block" : "none";
+  function renderChips() {
+    $("shTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    $("shTabNote").textContent = CATATAN[tab];
+    const ada = new Set(itemsHari(hari).map(i => i.teks.toLowerCase()));
+    $("shChips").innerHTML = PRESET[tab].map((p, i) => `
+      <div style="position:relative">
+        <button type="button" class="sh-chip ${ada.has(p[1].toLowerCase()) ? "on" : ""}" data-i="${i}">
+          <i>${p[0].replace(":", ".")}</i><span style="padding-right:34px">${esc(p[1])}</span>
+        </button>
+        <label style="position:absolute;right:44px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;border:2px solid #475569;border-radius:8px;font-size:13px;overflow:hidden">
+          ✏️
+          <input type="time" value="${p[0]}" data-jam="${i}" aria-label="Edit jam ${esc(p[1])}"
+            onclick="this.showPicker?.()"
+            style="position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0">
+        </label>
+      </div>`).join("");
   }
 
-  async function handleCheck(event) {
-    const input = event.target.closest(
-      "input[data-healthy-task]"
-    );
+  function renderKalender() {
+    const y = bulan.getFullYear(), m = bulan.getMonth();
+    $("shBulan").textContent = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(bulan);
+    const awal = new Date(y, m, 1).getDay();
+    const jumlah = new Date(y, m + 1, 0).getDate();
+    const today = hariIni();
+    let html = "", ok = 0;
 
-    if (!input || busy || todayData.finished) return;
+    for (let i = 0; i < awal; i++) html += '<div class="sh-day is-empty" aria-hidden="true"></div>';
+    for (let d = 1; d <= jumlah; d++) {
+      const k = kunci(new Date(y, m, d));
+      const { total, done } = hitung(k);
+      const penuh = total > 0 && done === total;
+      if (penuh) ok++;
+      const cls = [penuh ? "is-ok" : done > 0 ? "is-part" : "", k === today ? "is-today" : "", k === hari ? "is-sel" : ""]
+        .filter(Boolean).join(" ");
+      html += `<button type="button" class="sh-day ${cls}" data-hari="${k}" aria-label="${k}${penuh ? ", semua selesai" : ""}">
+        <span>${d}</span>${penuh ? "<i>✓</i>" : ""}</button>`;
+    }
+    $("shGrid").innerHTML = html;
+    $("shSukses").textContent = ok + " hari";
+    $("shStreak").textContent = streak() + " hari";
+  }
 
-    todayData.checked[input.dataset.healthyTask] = input.checked;
-    saveLocal(todayKey, todayData);
+  function render() { renderHari(); renderChips(); renderKalender(); }
 
-    updateProgress();
+  function status(pesan) {
+    const el = $("shStatus");
+    el.textContent = pesan || "";
+    el.hidden = !pesan;
+  }
 
-    busy = true;
-    updateProgress();
-
+  // ---------- aksi ----------
+  async function tambahItem(teks, waktu) {
+    if (!db) return showToast("Database belum siap, coba lagi", "error");
     try {
-      await saveFirestoreDay(todayKey, todayData);
-      renderCalendar();
-      setCalendarStatus("Progres berhasil disimpan ke Firestore ♡");
-    } catch (error) {
-      console.error("Gagal menyimpan checklist:", error);
-      setCalendarStatus(
-        "Gagal menyimpan ke Firestore. Periksa koneksi dan Firestore Rules."
-      );
-    } finally {
-      busy = false;
-      updateProgress();
+      if ($("shUlang").checked) {
+        await fb.addDoc(fb.collection(db, COL), {
+          tipe: "rutin", teks, waktu: waktu || "", mulai: hari, berhenti: "", createdAt: Date.now()
+        });
+      } else {
+        await fb.addDoc(fb.collection(db, COL), {
+          tipe: "tugas", teks, waktu: waktu || "", selesai: false, tanggal: hari, createdAt: Date.now()
+        });
+      }
+      return true;
+    } catch (err) {
+      console.error("Tambah kegiatan gagal:", err);
+      alert("Gagal simpan.\n" + err.name + ": " + err.message);
     }
   }
 
-  async function finishToday() {
-    if (busy) return;
-
-    const inputs = [
-      ...$("healthyScheduleList").querySelectorAll(
-        "input[data-healthy-task]"
-      )
-    ];
-
-    if (!inputs.length || !inputs.every(input => input.checked)) {
-      return;
-    }
-
-    busy = true;
-    todayData.finished = true;
-    saveLocal(todayKey, todayData);
-    updateProgress();
-
+  async function hapusItem(kind, id) {
     try {
-      await saveFirestoreDay(todayKey, todayData);
-      renderSchedule();
-      renderCalendar();
-      setCalendarStatus("Yeay! Hari ini sukses dan sudah tersimpan ♡");
-    } catch (error) {
-      todayData.finished = false;
-      saveLocal(todayKey, todayData);
-
-      console.error("Gagal menyelesaikan hari:", error);
-      setCalendarStatus(
-        "Hari belum tersimpan ke Firestore. Periksa koneksi, lalu coba lagi."
-      );
-    } finally {
-      busy = false;
-      updateProgress();
+      if (kind === "tugas") {
+        await fb.deleteDoc(fb.doc(db, COL, id));
+      } else {
+        const r = rutin.find(x => x.id === id);
+        if (!r) return;
+        // dibuat hari ini atau setelahnya: hapus total. Kalau tidak: berhenti mulai hari ini (hari lalu tetap aman)
+        if ((r.mulai || "") >= hari) await fb.deleteDoc(fb.doc(db, COL, id));
+        else await fb.updateDoc(fb.doc(db, COL, id), { berhenti: hari });
+      }
+    } catch (err) {
+      console.error("Hapus kegiatan gagal:", err);
+      showToast("Gagal hapus", "error");
     }
   }
 
-  // ==========================================
-  // RENDER KALENDER BULANAN
-  // ==========================================
-
-  function renderCalendar() {
-    const grid = $("healthyCalendarGrid");
-    if (!grid) return;
-
-    const year = calendarDate.getFullYear();
-    const month = calendarDate.getMonth();
-
-    $("healthyCalendarMonth").textContent =
-      new Intl.DateTimeFormat("id-ID", {
-        month: "long",
-        year: "numeric"
-      }).format(calendarDate);
-
-    const firstWeekday = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const today = dateKey();
-
-    let html = "";
-    let successCount = 0;
-
-    for (let i = 0; i < firstWeekday; i++) {
-      html += `
-        <div class="healthy-calendar-day is-empty"
-          aria-hidden="true"></div>
-      `;
-    }
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const date = new Date(year, month, day);
-      const key = dateKey(date);
-      const success = isSuccess(history[key], date);
-      const isToday = key === today;
-
-      if (success) successCount++;
-
-      html += `
-        <div
-          class="healthy-calendar-day
-            ${success ? "is-success" : ""}
-            ${isToday ? "is-today" : ""}"
-          title="${success ? "Hari sukses!" : key}"
-          aria-label="${key}${success ? ", hari sukses" : ""}"
-        >
-          <span>${day}</span>
-          ${success
-            ? '<span class="healthy-day-check">✓</span>'
-            : ""}
-        </div>
-      `;
-    }
-
-    grid.innerHTML = html;
-
-    $("healthyCalendarStatus").textContent =
-      `${successCount} hari sukses pada bulan ini. ` +
-      (successCount
-        ? "Pertahankan kebiasaan baikmu! 💗"
-        : "Ayo kumpulkan centang pertamamu! 🌷");
-  }
-
-  function setCalendarStatus(message) {
-    const status = $("healthyCalendarStatus");
-    if (status) status.textContent = message;
-  }
-
-  async function changeMonth(offset) {
-    const now = new Date();
-    const next = new Date(
-      calendarDate.getFullYear(),
-      calendarDate.getMonth() + offset,
-      1
-    );
-
-    // Jangan izinkan pindah ke bulan yang belum tiba.
-    if (
-      next.getFullYear() > now.getFullYear() ||
-      (next.getFullYear() === now.getFullYear() &&
-       next.getMonth() > now.getMonth())
-    ) {
-      return;
-    }
-
-    calendarDate = next;
-
+  async function centangItem(kind, id, nilai) {
     try {
-      setCalendarStatus("Memuat riwayat kalender...");
-      history = await getFirestoreHistory();
-      renderCalendar();
-    } catch (error) {
-      console.error("Gagal memuat kalender:", error);
-      setCalendarStatus(
-        "Riwayat tidak dapat dimuat. Periksa koneksi dan Firestore Rules."
-      );
+      if (kind === "tugas") {
+        await fb.updateDoc(fb.doc(db, COL, id), { selesai: nilai });
+      } else if (nilai) {
+        await fb.setDoc(fb.doc(db, COL, cid(hari, id)), { tipe: "centang", tanggal: hari, tid: id, at: Date.now() });
+      } else {
+        await fb.deleteDoc(fb.doc(db, COL, cid(hari, id)));
+      }
+    } catch (err) {
+      console.error("Update kegiatan gagal:", err);
+      showToast("Gagal update, cek koneksi", "error");
+      render();
     }
   }
 
-  // ==========================================
-  // INISIALISASI
-  // ==========================================
+  async function tambahManual() {
+    const teks = $("shTeks").value.trim();
+    const waktu = $("shWaktu").value;
+    if (!teks) return showToast("Isi dulu kegiatannya", "error");
+    const btn = $("shTambah");
+    btn.disabled = true;
+    const ok = await tambahItem(teks, waktu);
+    btn.disabled = false;
+    if (ok) { $("shTeks").value = ""; $("shWaktu").value = ""; $("shTeks").focus(); }
+  }
 
-  async function init() {
-    if (initialized || !$("page-sehat")) return;
-    initialized = true;
+  function pindahHari(k) {
+    hari = k;
+    const d = dariKunci(k);
+    bulan = new Date(d.getFullYear(), d.getMonth(), 1);
+    render();
+  }
 
-    if (!firebaseReady()) {
-      $("healthyCalendarMonth").textContent = "Firebase belum siap";
-      setCalendarStatus(
-        "Firebase belum tersedia. Pastikan script Firebase selesai dimuat."
-      );
-      initialized = false;
-      return;
-    }
+  // ---------- events ----------
+  $("shTambah").addEventListener("click", tambahManual);
+  $("shTeks").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); tambahManual(); }
+  });
+  $("shPrev").addEventListener("click", () => { const d = dariKunci(hari); d.setDate(d.getDate() - 1); pindahHari(kunci(d)); });
+  $("shNext").addEventListener("click", () => { const d = dariKunci(hari); d.setDate(d.getDate() + 1); pindahHari(kunci(d)); });
+  $("shMid").addEventListener("click", () => pindahHari(hariIni()));
+  $("shBlnPrev").addEventListener("click", () => { bulan = new Date(bulan.getFullYear(), bulan.getMonth() - 1, 1); renderKalender(); });
+  $("shBlnNext").addEventListener("click", () => { bulan = new Date(bulan.getFullYear(), bulan.getMonth() + 1, 1); renderKalender(); });
 
-    $("healthyCalendarMonth").textContent = "Memuat kalender...";
-    setCalendarStatus("Menghubungkan ke Firestore...");
+  $("shGrid").addEventListener("click", e => {
+    const b = e.target.closest("[data-hari]");
+    if (b) pindahHari(b.dataset.hari);
+  });
+  $("shTabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-tab]");
+    if (b) { tab = b.dataset.tab; renderChips(); }
+  });
+  $("shChips").addEventListener("click", e => {
+    const b = e.target.closest("[data-i]");
+    if (!b) return;
+    const [waktu, teks] = PRESET[tab][Number(b.dataset.i)];
+    const ada = itemsHari(hari).find(i => i.teks.toLowerCase() === teks.toLowerCase());
+    if (ada) hapusItem(ada.kind, ada.id);   // tap lagi = batal
+    else tambahItem(teks, waktu);
+  });
 
+  $("shChips").addEventListener("change", async e => {
+    const el = e.target.closest("[data-jam]");
+    if (!el || !el.value) return;
+    const p = PRESET[tab][Number(el.dataset.jam)];
+    p[0] = jamKu[p[1]] = el.value;
     try {
-      await loadToday();
+      await fb.setDoc(fb.doc(db, COL, "jam"), { tipe: "jam", jam: jamKu }, { merge: true });
+      // kegiatan yang sudah dipilih ikut ganti jam
+      const sama = x => x.teks.toLowerCase() === p[1].toLowerCase() && !x.berhenti;
+      for (const x of [...rutin, ...tugas].filter(sama)) {
+        await fb.updateDoc(fb.doc(db, COL, x.id), { waktu: el.value });
+      }
+    } catch (err) {
+      console.error("Ubah jam gagal:", err);
+      alert("Gagal simpan.\n" + err.name + ": " + err.message);
+    }
+  });
 
-      renderSchedule();
-      renderCalendar();
+  $("shList").addEventListener("change", e => {
+    const cb = e.target.closest("input[data-id]");
+    if (cb) centangItem(cb.dataset.k, cb.dataset.id, cb.checked);
+  });
+  $("shList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-hapus]");
+    if (!b) return;
+    if (b.dataset.k === "rutin" &&
+        !(await customConfirm("Hapus rutinitas ini mulai hari ini dan seterusnya? Hari yang sudah lewat tetap aman."))) return;
+    hapusItem(b.dataset.k, b.dataset.hapus);
+  });
 
-      $("healthyScheduleList").addEventListener(
-        "change",
-        handleCheck
-      );
+  // ---------- realtime ----------
+  // sekali saja: data yang tadinya cuma di HP ini dikirim ke database
+  async function pindahkanDataHP() {
+    if (localStorage.getItem("healthyPindah")) return;
+    try {
+      const lama = JSON.parse(localStorage.getItem("healthyRoutine") || "{}");
+      for (const [id, v] of Object.entries(lama)) await fb.setDoc(fb.doc(db, COL, id), v);
+      const jam = JSON.parse(localStorage.getItem("healthyJam") || "{}");
+      if (Object.keys(jam).length) await fb.setDoc(fb.doc(db, COL, "jam"), { tipe: "jam", jam }, { merge: true });
+      localStorage.setItem("healthyPindah", "1"); // data lama di HP dibiarkan sebagai cadangan
+    } catch (err) {
+      console.error("Pindah data gagal:", err);
+      status("Data lama di HP belum terkirim. Cek koneksi dan Firestore Rules.");
+    }
+  }
 
-      $("healthyFinishBtn").addEventListener(
-        "click",
-        finishToday
-      );
+  function mulai() {
+    if (mulaiDipanggil) return;
+    if (!window.fb || !window.dbSehat) return void setTimeout(mulai, 500);
+    db = window.dbSehat;
+    mulaiDipanggil = true;
+    pindahkanDataHP();
 
-      $("healthyPrevMonth").addEventListener(
-        "click",
-        () => changeMonth(-1)
-      );
-
-      $("healthyNextMonth").addEventListener(
-        "click",
-        () => changeMonth(1)
-      );
-
-      document.addEventListener("visibilitychange", async () => {
-        if (document.hidden) return;
-
-        const currentKey = dateKey();
-
-        try {
-          if (currentKey !== todayKey) {
-            await loadToday();
-            renderSchedule();
-          } else {
-            history = await getFirestoreHistory();
-          }
-
-          renderCalendar();
-        } catch (error) {
-          console.error("Gagal menyegarkan Healthy Routine:", error);
+    fb.onSnapshot(
+      fb.collection(db, COL),
+      snap => {
+        const semua = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        rutin = semua.filter(x => x.tipe === "rutin");
+        tugas = semua.filter(x => x.tipe === "tugas");
+        const jamBaru = semua.find(x => x.id === "jam");
+        if (jamBaru) {
+          jamKu = jamBaru.jam || {};
+          Object.values(PRESET).forEach(l => l.forEach(p => { if (jamKu[p[1]]) p[0] = jamKu[p[1]]; }));
         }
-      });
-
-      console.log("Healthy Routine + Calendar siap.");
-    } catch (error) {
-      console.error("Healthy Routine gagal dimuat:", error);
-
-      $("healthyCalendarMonth").textContent = "Gagal memuat";
-      setCalendarStatus(
-        "Gagal mengambil data Firestore. Pastikan Firestore aktif dan Rules mengizinkan akses."
-      );
-
-      // Izinkan mencoba lagi setelah Firebase atau koneksi pulih.
-      initialized = false;
-    }
+        centang = new Set(semua.filter(x => x.tipe === "centang").map(x => x.id));
+        status("");
+        render();
+      },
+      err => {
+        console.error("Healthy Routine listener:", err);
+        status("Data belum bisa dimuat. Cek koneksi dan Firestore Rules.");
+      }
+    );
   }
 
-  function start() {
-    if (firebaseReady()) {
-      init();
-    } else {
-      window.addEventListener("firebase-ready", init, { once: true });
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start, { once: true });
-  } else {
-    start();
-  }
+  render();
+  window.addEventListener("load", mulai);
 })();
 
 // ==========================
@@ -5083,3 +4771,803 @@ tipeSelect.addEventListener("change", tampilkanInputKategori);
 form.addEventListener("reset", () => {
   kategoriInput.style.display = "none";
 });
+
+
+// ==========================
+// PAYLATER (halaman belanja)
+// Firestore: collection "paylater" (1 dokumen = 1 paylater)
+// ==========================
+(() => {
+  const $ = id => document.getElementById(id);
+  const BLN = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  const rp = n => "Rp " + Number(n || 0).toLocaleString("id-ID");
+  const tgl = d => `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  let plans = [];
+  const picked = new Map();   // id -> Set nomor cicilan
+  const open = new Set();     // id kartu yang daftar cicilannya terbuka penuh
+  let editingId = null;
+  let armed = null, armTimer;
+
+  const col = () => fb.collection(db, "paylater");
+
+  // ---------- tanggal ----------
+  function dueDate(p, i) {
+    const [y, m, d] = String(p.mulai).split("-").map(Number);
+    const last = new Date(y, m + i, 0).getDate();      // akhir bulan target
+    return new Date(y, m - 1 + i, Math.min(d, last));  // 31 -> aman di bulan pendek
+  }
+  function diff(p, i) {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    return Math.round((dueDate(p, i) - t) / 86400000);
+  }
+  function stat(d) {
+    if (d < 0) return { cls: "late", txt: `Telat ${-d} hari` };
+    if (d === 0) return { cls: "soon", txt: "Hari ini" };
+    return { cls: d <= 7 ? "soon" : "", txt: `${d} hari lagi` };
+  }
+  const info = p => {
+    const n = Number(p.tenor) || 0, paid = p.paid || {};
+    const unpaid = [...Array(n).keys()].filter(i => !paid[i + 1]);
+    return { n, nom: Number(p.nominal) || 0, paid, unpaid, paidCount: n - unpaid.length };
+  };
+
+  // ---------- render ----------
+  const ICON_EDIT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  const ICON_DEL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+  const ICON_SHIELD = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+
+  function card(p) {
+    const { n, nom, paid, unpaid, paidCount } = info(p);
+    const sel = picked.get(p.id) || new Set();
+    const exp = open.has(p.id);
+    const all = [...Array(n).keys()];
+    const show = exp ? all : unpaid.slice(0, 4);
+
+    let hero;
+    if (unpaid.length) {
+      const nx = unpaid[0], st = stat(diff(p, nx));
+      hero = `
+        <p class="pl-hero-label">Tagihan berikutnya, cicilan ${nx + 1} dari ${n}</p>
+        <div class="pl-hero-amount">${rp(nom)}</div>
+        <div class="pl-hero-due"><span>Jatuh tempo ${tgl(dueDate(p, nx))}</span><span class="pl-chip">${st.txt}</span></div>`;
+    } else {
+      hero = `
+        <p class="pl-hero-label">Semua cicilan sudah lunas</p>
+        <div class="pl-hero-amount">${rp(0)}</div>
+        <div class="pl-hero-due"><span>Tidak ada tagihan tersisa</span></div>`;
+    }
+
+    const rows = show.map(i => {
+      const k = i + 1, isPaid = !!paid[k], st = stat(diff(p, i));
+      const sub = isPaid ? "Lunas"
+        : `Jatuh tempo ${tgl(dueDate(p, i))}${st.cls ? ", " + st.txt.toLowerCase() : ""}`;
+      return `
+        <label class="pl-row ${isPaid ? "paid" : ""}">
+          <input type="checkbox" data-n="${k}" ${isPaid ? "checked disabled" : sel.has(k) ? "checked" : ""}>
+          <span class="pl-row-main"><b>Cicilan ${k} dari ${n}</b><small class="${isPaid ? "" : st.cls}">${sub}</small></span>
+          <span class="pl-amt">${rp(nom)}</span>
+        </label>`;
+    }).join("");
+
+    const sub = [p.produk, Number(p.lainnya) > 0 ? `+${p.lainnya} produk lainnya` : ""].filter(Boolean).join("  ");
+
+    return `
+      <article class="pl-card ${unpaid.length ? "" : "done"}" data-id="${p.id}">
+        <div class="pl-chead">
+          <div class="pl-ctitle"><h4>${esc(p.merchant)}</h4>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
+          <div class="pl-tools">
+            <button type="button" class="pl-ico" data-act="edit" aria-label="Edit">${ICON_EDIT}</button>
+            <button type="button" class="pl-ico danger" data-act="del" aria-label="Hapus">${ICON_DEL}</button>
+          </div>
+        </div>
+        ${p.asuransi ? `<span class="pl-shield">${ICON_SHIELD}Dilindungi asuransi</span>` : ""}
+        <div class="pl-hero">
+          ${hero}
+          <div class="pl-track"><div style="width:${n ? paidCount / n * 100 : 0}%"></div></div>
+          <div class="pl-hero-stats"><span>${paidCount} dari ${n} lunas</span><span>Sisa ${rp(unpaid.length * nom)}</span></div>
+        </div>
+        <div class="pl-list">${rows || '<p class="pl-done-msg">Semua cicilan lunas. Mantap!</p>'}</div>
+        ${n > 4 ? `<button type="button" class="pl-more-btn" data-act="toggle">${exp ? "Tampilkan lebih sedikit" : `Lihat semua ${n} cicilan`}</button>` : ""}
+        ${unpaid.length ? `
+        <div class="pl-pay">
+          <div class="pl-pay-top">
+            <label class="pl-all"><input type="checkbox" data-all ${sel.size === unpaid.length ? "checked" : ""}><span>Pilih semua</span></label>
+            <small>${unpaid.length} tagihan</small>
+          </div>
+          <div class="pl-pay-row">
+            <div><small>Total tagihan</small><b>${rp(sel.size * nom)}</b></div>
+            <button type="button" class="pl-pay-btn ${armed === p.id ? "armed" : ""}" data-act="pay" ${sel.size ? "" : "disabled"}>${armed === p.id ? "Yakin? Tap lagi" : "Bayar tagihan"}</button>
+          </div>
+        </div>` : ""}
+      </article>`;
+  }
+
+  function render() {
+    const box = $("plPlans");
+    if (!box) return;
+
+    const sorted = [...plans].sort((a, b) => {
+      const ia = info(a), ib = info(b);
+      if (!ia.unpaid.length !== !ib.unpaid.length) return ia.unpaid.length ? -1 : 1;
+      if (!ia.unpaid.length) return 0;
+      return dueDate(a, ia.unpaid[0]) - dueDate(b, ib.unpaid[0]);
+    });
+
+    const aktif = plans.filter(p => info(p).unpaid.length);
+    $("plSisaAll").textContent = rp(plans.reduce((s, p) => { const i = info(p); return s + i.unpaid.length * i.nom; }, 0));
+    $("plAktif").textContent = aktif.length;
+
+    box.innerHTML = sorted.length
+      ? sorted.map(card).join("")
+      : `<div class="pl-empty"><b>Belum ada paylater</b>Tap "+ Tambah" untuk mencatat cicilan pertamamu.</div>`;
+  }
+
+  // ---------- form ----------
+  const val = id => $(id).value.trim();
+  const nominalNum = () => parseInt(val("plfNominal").replace(/\D/g, "")) || 0;
+
+  function syncChips() {
+    document.querySelectorAll("#plfChips button").forEach(b =>
+      b.classList.toggle("on", b.dataset.v === val("plfTenor")));
+  }
+
+  function preview() {
+    const nom = nominalNum(), t = parseInt(val("plfTenor")) || 0, el = $("plfPreview");
+    if (!nom || !t) { el.textContent = "Isi nominal dan tenor untuk lihat ringkasan."; return; }
+    let akhir = "";
+    if (val("plfMulai")) {
+      akhir = `, lunas pada <b>${tgl(dueDate({ mulai: val("plfMulai") }, t - 1))}</b>`;
+    }
+    el.innerHTML = `${t} × ${rp(nom)} = <b>${rp(nom * t)}</b>${akhir}`;
+  }
+
+  function openForm(id) {
+    editingId = id;
+    const p = plans.find(x => x.id === id);
+    $("plFormTitle").textContent = p ? "Edit paylater" : "Paylater baru";
+    $("plfMerchant").value = p?.merchant || "";
+    $("plfProduk").value = p?.produk || "";
+    $("plfLainnya").value = p?.lainnya || "";
+    $("plfNominal").value = p ? Number(p.nominal).toLocaleString("id-ID") : "";
+    $("plfTenor").value = p?.tenor || 12;
+    $("plfMulai").value = p?.mulai || "";
+    $("plfAsuransi").checked = p ? !!p.asuransi : true;
+    syncChips(); preview();
+    $("plScanNote").hidden = true;
+    $("plForm").hidden = false;
+    $("plForm").scrollIntoView({ block: "start" });
+  }
+
+  function closeForm() {
+    $("plForm").hidden = true;
+    editingId = null;
+  }
+
+  async function save() {
+    const merchant = val("plfMerchant"), nominal = nominalNum();
+    const tenor = parseInt(val("plfTenor")), mulai = val("plfMulai");
+    if (!merchant) return showToast("Nama tokonya mana?", "error");
+    if (!nominal) return showToast("Cicilan per bulan belum diisi", "error");
+    if (!tenor || tenor < 1 || tenor > 60) return showToast("Tenor 1 sampai 60 bulan", "error");
+    if (!mulai) return showToast("Pilih tanggal jatuh tempo pertama", "error");
+
+    const data = {
+      merchant, produk: val("plfProduk"),
+      lainnya: parseInt(val("plfLainnya")) || 0,
+      nominal, tenor, mulai,
+      asuransi: $("plfAsuransi").checked
+    };
+
+    try {
+      if (editingId) await fb.updateDoc(fb.doc(db, "paylater", editingId), data);
+      else await fb.addDoc(col(), { ...data, paid: {}, createdAt: new Date().toISOString() });
+      showToast(editingId ? "Paylater diperbarui" : "Paylater ditambahkan", "success");
+      closeForm();
+    } catch (err) {
+      console.error("Simpan paylater gagal:", err);
+      showToast("Gagal simpan, cek koneksi", "error");
+    }
+  }
+
+  async function remove(id) {
+    if (!(await customConfirm("Hapus paylater ini?"))) return;
+    try {
+      await fb.deleteDoc(fb.doc(db, "paylater", id));
+      picked.delete(id); open.delete(id);
+      showToast("Dah terhaposs!", "success");
+    } catch (err) {
+      console.error(err);
+      showToast("Gagal hapus", "error");
+    }
+  }
+
+  // ---------- bayar ----------
+  async function pay(id) {
+    const p = plans.find(x => x.id === id), sel = picked.get(id);
+    if (!p || !sel || !sel.size) return;
+
+    // tap pertama = konfirmasi, tap kedua = bayar
+    if (armed !== id) {
+      armed = id; render();
+      clearTimeout(armTimer);
+      armTimer = setTimeout(() => { armed = null; render(); }, 3000);
+      return;
+    }
+    clearTimeout(armTimer); armed = null;
+
+    const list = [...sel].sort((a, b) => a - b);
+    const t = info(p).n;
+    try {
+      const now = new Date().toISOString(), upd = {};
+      for (const k of list) {
+        await addData({
+          ket: `Paylater ${p.produk || p.merchant} (cicilan ${k}/${t})`,
+          jumlah: Number(p.nominal), tipe: "keluar", kategori: "Paylater",
+          owner: "-", tanggal: now
+        });
+        upd["paid." + k] = now;
+      }
+      await fb.updateDoc(fb.doc(db, "paylater", id), upd);
+      picked.delete(id);
+      showToast(list.length > 1 ? `${list.length} cicilan lunas!` : "Cicilan lunas!", "success");
+    } catch (err) {
+      console.error("Bayar paylater gagal:", err);
+      showToast("Gagal bayar, coba lagi", "error");
+      render();
+    }
+  }
+
+  // ---------- scan foto (OCR di browser, tanpa API key) ----------
+  const MON = { jan:0, feb:1, mar:2, apr:3, mei:4, jun:5, jul:6, agu:7, agt:7, sep:8, okt:9, nov:10, des:11 };
+  const SKIP = /INDODANA|FINANCE|DILINDUNGI|ASURANSI|SEMUA|BAYAR|TAGIHAN|HOME|DANA TUNAI|SCAN|TRANSAKSI|AKUN|JATUH|TEMPO|CICILAN/;
+
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      s.onload = res;
+      s.onerror = () => rej(new Error("Tesseract gagal dimuat"));
+      document.head.appendChild(s);
+    });
+  }
+
+  const titleCase = s => s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  const pad = n => String(n).padStart(2, "0");
+
+  // baca teks hasil OCR jadi data paylater
+  function parseText(raw) {
+    const out = {};
+    const text = raw.replace(/\|/g, "I");
+
+    // cicilan ke-N dari T
+    const hits = [...text.matchAll(/cicilan\s*(\d{1,2})\s*dari\s*(\d{1,2})/gi)]
+      .map(m => ({ n: +m[1], t: +m[2] }));
+    if (hits.length) out.tenor = Math.max(...hits.map(h => h.t));
+
+    // nominal = angka Rp yang paling sering muncul
+    const count = {};
+    for (const m of text.matchAll(/Rp\.?\s*([\d.,]{4,})/gi)) {
+      const v = parseInt(m[1].replace(/\D/g, ""));
+      if (v >= 1000) count[v] = (count[v] || 0) + 1;
+    }
+    const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+    if (top) out.nominal = Number(top[0]);
+
+    // tanggal jatuh tempo pertama (mundur kalau foto mulai dari cicilan > 1)
+    const d = text.match(/(\d{1,2})\s*(jan|feb|mar|apr|mei|jun|jul|agu|agt|sep|okt|nov|des)[a-z]*\.?\s*(20\d\d)/i);
+    if (d) {
+      const geser = hits.length ? hits[0].n - 1 : 0;
+      const bulan = MON[d[2].toLowerCase()] - geser;
+      const last = new Date(+d[3], bulan + 1, 0).getDate();
+      const dt = new Date(+d[3], bulan, Math.min(+d[1], last));
+      out.mulai = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    }
+
+    // nama toko = baris huruf kapital berurutan (bisa terpotong 2 baris)
+    const lines = text.split("\n").map(l => l.replace(/[^A-Za-z0-9 &.\-]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const caps = l => {
+      const huruf = l.replace(/[^A-Za-z]/g, "");
+      return huruf.length >= 4 && huruf === huruf.toUpperCase() && !SKIP.test(l);
+    };
+    const start = lines.findIndex(caps);
+    if (start >= 0) {
+      const parts = [];
+      for (let i = start; i < lines.length && caps(lines[i]) && parts.length < 3; i++) parts.push(lines[i]);
+      out.merchant = titleCase(parts.join(" "));
+    }
+
+    // barang: "Lainnya Maju Protec +2 produk lainnya"
+    const l = lines.find(x => /^lainnya\s+\S/i.test(x));
+    if (l) out.produk = l.replace(/^lainnya\s+/i, "").replace(/\s*\+?\s*\d+\s*produk.*$/i, "").trim();
+    const more = text.match(/\+\s*(\d+)\s*produk/i);
+    if (more) out.lainnya = +more[1];
+
+    out.asuransi = /asuransi/i.test(text);
+    return out;
+  }
+
+  async function scanFoto(file) {
+    const btn = document.querySelector(".pl-scan");
+    const label = btn.querySelector("span");
+    btn.disabled = true;
+    openForm(null);
+    const note = $("plScanNote");
+    note.hidden = false;
+    note.className = "pl-scan-note";
+    note.textContent = "Menyiapkan pembaca foto...";
+
+    try {
+      await loadTesseract();
+      const { data } = await Tesseract.recognize(file, "eng", {
+        logger: m => {
+          if (m.status === "recognizing text") {
+            const p = Math.round(m.progress * 100) + "%";
+            label.textContent = "Membaca foto... " + p;
+            note.textContent = "Membaca foto... " + p;
+          } else {
+            note.textContent = "Mengunduh data bahasa (sekali saja)...";
+          }
+        }
+      });
+
+      const r = parseText(data.text || "");
+      console.log("OCR paylater:", data.text, r);
+
+      if (r.merchant) $("plfMerchant").value = r.merchant;
+      if (r.produk) $("plfProduk").value = r.produk;
+      if (r.lainnya != null) $("plfLainnya").value = r.lainnya;
+      if (r.nominal) $("plfNominal").value = r.nominal.toLocaleString("id-ID");
+      if (r.tenor) $("plfTenor").value = r.tenor;
+      if (r.mulai) $("plfMulai").value = r.mulai;
+      $("plfAsuransi").checked = !!r.asuransi;
+      syncChips(); preview();
+
+      const kebaca = ["merchant", "nominal", "tenor", "mulai"].filter(k => r[k]).length;
+      if (kebaca === 4) {
+        note.textContent = "Foto terbaca. Cek dulu datanya, lalu tap Simpan.";
+      } else if (kebaca > 0) {
+        note.className = "pl-scan-note warn";
+        note.textContent = "Sebagian terbaca. Lengkapi yang kosong, lalu tap Simpan.";
+      } else {
+        note.className = "pl-scan-note warn";
+        note.textContent = "Foto belum bisa dibaca. Coba screenshot yang lebih jelas atau isi manual.";
+      }
+    } catch (err) {
+      console.error("Scan paylater gagal:", err);
+      note.className = "pl-scan-note warn";
+      note.textContent = "Gagal membaca foto. Cek koneksi, atau isi manual.";
+    } finally {
+      btn.disabled = false;
+      label.textContent = "Scan dari foto tagihan";
+    }
+  }
+
+  // ---------- events ----------
+  function onClick(e) {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const id = el.closest(".pl-card")?.dataset.id;
+    switch (el.dataset.act) {
+      case "add": openForm(null); break;
+      case "scan": $("plScanInput").click(); break;
+      case "cancel": closeForm(); break;
+      case "save": save(); break;
+      case "tenor": $("plfTenor").value = el.dataset.v; syncChips(); preview(); break;
+      case "edit": openForm(id); break;
+      case "del": remove(id); break;
+      case "toggle": open.has(id) ? open.delete(id) : open.add(id); render(); break;
+      case "pay": pay(id); break;
+    }
+  }
+
+  function onChange(e) {
+    const cardEl = e.target.closest(".pl-card");
+    if (!cardEl) return;
+    const p = plans.find(x => x.id === cardEl.dataset.id);
+    if (!p) return;
+    const { n, paid } = info(p);
+    const sel = picked.get(p.id) || new Set();
+    picked.set(p.id, sel);
+
+    if (e.target.matches("[data-n]")) {
+      const k = Number(e.target.dataset.n);
+      // cicilan harus berurutan
+      for (let j = 1; j <= n; j++) {
+        if (paid[j]) continue;
+        if (e.target.checked && j <= k) sel.add(j);
+        if (!e.target.checked && j >= k) sel.delete(j);
+      }
+    } else if (e.target.matches("[data-all]")) {
+      sel.clear();
+      if (e.target.checked) for (let j = 1; j <= n; j++) if (!paid[j]) sel.add(j);
+    } else return;
+
+    armed = null;
+    render();
+  }
+
+  function start() {
+    const panel = $("paylaterPanel");
+    if (!panel) return;
+    panel.addEventListener("click", onClick);
+    panel.addEventListener("change", onChange);
+
+    $("plfNominal").addEventListener("input", e => {
+      const v = e.target.value.replace(/\D/g, "");
+      e.target.value = v ? Number(v).toLocaleString("id-ID") : "";
+      preview();
+    });
+    $("plfTenor").addEventListener("input", () => { syncChips(); preview(); });
+    $("plfMulai").addEventListener("input", preview);
+    $("plScanInput").addEventListener("change", e => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (f) scanFoto(f);
+    });
+
+    render();
+    if (!window.fb || !window.db) return;
+
+    fb.onSnapshot(
+      col(),
+      snap => {
+        plans = snap.docs.map(d => ({ id: d.id, ...d.data(), paid: d.data().paid || {} }));
+        picked.forEach((set, id) => {
+          const p = plans.find(x => x.id === id);
+          if (!p) return picked.delete(id);
+          set.forEach(k => { if (p.paid[k]) set.delete(k); });
+        });
+        render();
+      },
+      err => {
+        console.warn("Paylater listener:", err);
+        showToast("Paylater: cek Firestore Rules", "error");
+      }
+    );
+  }
+
+  window.addEventListener("load", start);
+})();
+
+
+// ==========================
+// SCAN NOTA -> LIST BELANJA
+// ==========================
+function parseNota(text) {
+  const stop = /sub\s*-?total|total|jumlah bayar/i;
+  const skip = /\bbrs\b|\bqty\s*=|tunai|cash|kembali|ppn|pajak|diskon|disc|hemat|debit|kredit|qris|npwp|telp|jl\.|kasir|tanggal|member/i;
+  const harga = /(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{3,7})(?:[.,]00)?$/i;
+  const items = [];
+  let namaSebelum = "";
+
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    if (stop.test(line) && items.length) break;
+    if (skip.test(line) || stop.test(line)) { namaSebelum = ""; continue; }
+
+    const m = line.match(harga);
+    const nama = (m ? line.slice(0, m.index) : line)
+      .replace(/\b\d+\s*(x|pcs|pc|@)(?![a-z])/gi, " ")   // jumlah
+      .replace(/(rp\.?\s*)?\b\d{1,3}([.,]\d{3})+\b/gi, " ") // harga satuan
+      .replace(/(\s+(\d{1,6}|x|@|rp\.?))+\s*$/i, "")
+      .replace(/[^A-Za-z0-9 .\-\/%]/g, " ")
+      .replace(/\s+/g, " ").trim();
+    const adaNama = nama.replace(/[^A-Za-z]/g, "").length >= 3;
+
+    if (!m) { namaSebelum = adaNama ? nama : ""; continue; }
+    const nilai = parseInt(m[1].replace(/\D/g, ""), 10);
+    const dipakai = adaNama ? nama : namaSebelum;
+    if (dipakai && nilai >= 500) items.push({ nama: dipakai, harga: nilai });
+    namaSebelum = "";
+  }
+  return items;
+}
+
+async function scanNota(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const btn = document.getElementById("notaBtn");
+  const status = document.getElementById("notaStatus");
+  btn.disabled = true;
+  status.textContent = "Menyiapkan pembaca nota...";
+
+  try {
+    if (!window.Tesseract) {
+      await new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+        s.onload = res;
+        s.onerror = rej;
+        document.head.appendChild(s);
+      });
+    }
+    const { data } = await Tesseract.recognize(file, "eng", {
+      logger: m => {
+        if (m.status === "recognizing text")
+          status.textContent = "Membaca nota... " + Math.round(m.progress * 100) + "%";
+      }
+    });
+    const items = parseNota(data.text || "");
+    for (const item of items) {
+      await fb.addDoc(fb.collection(db, "cart"), {
+        ...item, checked: true, createdAt: new Date().toISOString()
+      });
+    }
+    status.textContent = items.length
+      ? items.length + " barang masuk list. Cek nama dan harganya, lalu tap Masukkan ke Laporan."
+      : "Barang belum terbaca. Foto lebih dekat dan terang, atau tambah manual.";
+  } catch (err) {
+    console.error("Scan nota gagal:", err);
+    status.textContent = "Gagal scan nota. Cek koneksi, lalu coba lagi.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+window.scanNota = scanNota;
+
+
+// ==========================
+// TOTAL HARIAN
+// ==========================
+function renderTotalHari() {
+  const el = document.getElementById("lapHari");
+  if (!el) return;
+  const total = tipe => "Rp " + data
+    .filter(i => !isTabungan(i) && i.tipe === tipe && cleanDate(i.tanggal) === currentDate)
+    .reduce((t, i) => t + Number(i.jumlah || 0), 0)
+    .toLocaleString("id-ID");
+  el.innerHTML =
+    `<div class="in"><small>Masuk</small><b>${total("masuk")}</b></div>` +
+    `<div class="out"><small>Keluar</small><b>${total("keluar")}</b></div>`;
+}
+
+const renderAsli = render;
+render = function (...args) {
+  renderAsli.apply(this, args);
+  renderTotalHari();
+};
+
+
+// ==========================
+// SCAN BUKTI PEMBAYARAN -> FORM LAPORAN
+// ==========================
+function parseBukti(text) {
+  const lines = text.split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const uang = l => {
+    const m = l.match(/(?:rp|idr)\s*\.?\s*(\d[\d.,]*)/i);
+    return m ? parseInt(m[1].replace(/[.,]\d{2}$/, "").replace(/\D/g, ""), 10) : 0;
+  };
+  const out = {};
+
+  // nominal: utamakan baris Total, lalu Nominal/Jumlah, lalu angka Rp pertama
+  for (const label of [/total/i, /nominal|jumlah/i]) {
+    const i = lines.findIndex((l, n) => label.test(l) && (uang(l) || uang(lines[n + 1] || "")));
+    if (i >= 0) { out.jumlah = uang(lines[i]) || uang(lines[i + 1]); break; }
+  }
+  if (!out.jumlah) {
+    out.jumlah = uang(lines.find(l => uang(l) && !/saldo|admin|biaya/i.test(l)) || "");
+  }
+
+  const semua = lines.join(" ");
+  const bulan = ["jan","feb","mar","apr","mei","jun","jul","agu","sep","okt","nov","des"];
+  const pad = n => String(n).padStart(2, "0");
+  let d;
+  if ((d = semua.match(/(\d{1,2})\s+(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)[a-z]*\.?\s+(20\d\d)/i)))
+    out.tanggal = `${d[3]}-${pad(bulan.indexOf(d[2].toLowerCase()) + 1)}-${pad(d[1])}`;
+  else if ((d = semua.match(/\b(\d{2})[\/-](\d{2})[\/-](20\d\d)\b/)))
+    out.tanggal = `${d[3]}-${d[2]}-${d[1]}`;
+
+  out.tipe = /menerima|diterima|uang masuk|dana masuk|transfer masuk/i.test(semua) ? "masuk" : "keluar";
+
+  // keterangan: catatan > nama tujuan > jenis transaksi
+  const ambil = label => {
+    const i = lines.findIndex(l => label.test(l));
+    if (i < 0) return "";
+    let isi = lines[i].replace(label, "").replace(/^[\s:\-]+/, "");
+    if (!isi) isi = lines[i + 1] || "";
+    return /[a-z]{3}/i.test(isi) && !uang(isi) ? isi.slice(0, 60) : "";
+  };
+  const catatan = ambil(/^(catatan|berita|keterangan|pesan)\b/i);
+  const nama = ambil(/^(nama penerima|penerima|nama merchant|merchant|kepada|tujuan|kirim uang ke|transfer ke|bayar ke|pembayaran ke|ke)\b/i)
+    || (semua.match(/(?:kirim uang|transfer|bayar|pembayaran)[^\n]{0,30}?\b(?:ke|kepada|di)\s+([A-Z][A-Za-z .&']{2,30})/) || [])[1] || "";
+  const jenis = (semua.match(/kirim uang|top ?up|qris|transfer|pembayaran|pembelian|tarik tunai|terima uang/i) || [])[0] || "";
+  out.ket = catatan || [jenis, nama.trim()].filter(Boolean).join(" - ");
+  return out;
+}
+
+async function scanBukti(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const btn = document.getElementById("buktiBtn");
+  const status = document.getElementById("buktiStatus");
+  btn.disabled = true;
+  status.hidden = false;
+  status.textContent = "Membaca bukti...";
+
+  try {
+    if (!window.Tesseract) {
+      await new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+        s.onload = res;
+        s.onerror = rej;
+        document.head.appendChild(s);
+      });
+    }
+    const { data: hasil } = await Tesseract.recognize(file, "eng");
+    const r = parseBukti(hasil.text || "");
+
+    if (!r.jumlah) {
+      status.textContent = "Nominal belum terbaca. Coba screenshot yang lebih jelas, atau isi manual.";
+      return;
+    }
+    document.getElementById("jumlah").value = r.jumlah.toLocaleString("id-ID");
+    if (r.ket) document.getElementById("ket").value = r.ket;
+    if (r.tanggal) document.getElementById("tanggalInput").value = r.tanggal;
+    const tipe = document.getElementById("tipe");
+    tipe.value = r.tipe;
+    tipe.dispatchEvent(new Event("change"));
+    status.textContent = r.tipe === "masuk" ? "Sudah terisi. Cek dulu, pilih pemilik, lalu tap Tambah." : "Sudah terisi. Cek dulu, lalu tap Tambah.";
+  } catch (err) {
+    console.error("Scan bukti gagal:", err);
+    status.textContent = "Gagal scan. Cek koneksi, lalu coba lagi.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+window.scanBukti = scanBukti;
+
+
+// ==========================
+// PENGELUARAN TANPA PEMILIK
+// ==========================
+function syncPemilik() {
+  const keluar = tipeSelect.value === "keluar";
+  ownerSelect.disabled = keluar;
+  if (keluar) ownerSelect.value = "";
+  ownerSelect.options[0].textContent = keluar ? "Tanpa pemilik" : "Pilih Pemilik";
+  ownerSelect.style.opacity = keluar ? "0.45" : "";
+}
+tipeSelect.addEventListener("change", syncPemilik);
+form.addEventListener("reset", () => setTimeout(syncPemilik));
+syncPemilik();
+
+
+// ==========================
+// KALKULATOR: GESER & UKURAN
+// ==========================
+(() => {
+  const box = document.getElementById("financeCalcBox");
+  const header = box?.querySelector(".finance-calc-header");
+  if (!box || !header) return;
+
+  const batas = (v, min, max) => Math.max(min, Math.min(v, max));
+  let atur = { w: 270, h: 42, x: null, y: null };
+  try { Object.assign(atur, JSON.parse(localStorage.getItem("kalkulatorAtur2") || "{}")); } catch {}
+  const simpan = () => {
+    try { localStorage.setItem("kalkulatorAtur2", JSON.stringify(atur)); } catch {}
+  };
+
+  function pasang() {
+    box.style.setProperty("--lebar", Math.min(atur.w, innerWidth - 16) + "px");
+    box.style.setProperty("--baris", atur.h + "px");
+    if (!box.offsetWidth) return; // masih tertutup
+    const x = atur.x ?? innerWidth - box.offsetWidth - 12;
+    const y = atur.y ?? innerHeight - box.offsetHeight - 90;
+    box.style.left = batas(x, 8, Math.max(8, innerWidth - box.offsetWidth - 8)) + "px";
+    box.style.top = batas(y, 8, Math.max(8, innerHeight - box.offsetHeight - 8)) + "px";
+    box.style.right = box.style.bottom = "auto";
+  }
+
+  // satu pointer = satu gerakan; jalan untuk jari maupun mouse
+  function tarik(el, gerak, boleh) {
+    let awal = null;
+    el.addEventListener("pointerdown", e => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (boleh && !boleh(e)) return;
+      awal = { id: e.pointerId, px: e.clientX, py: e.clientY,
+        x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: atur.h };
+      try { el.setPointerCapture(e.pointerId); } catch {}
+    });
+    el.addEventListener("pointermove", e => {
+      if (!awal || e.pointerId !== awal.id) return;
+      gerak(e.clientX - awal.px, e.clientY - awal.py, awal);
+      pasang();
+    });
+    const selesai = e => {
+      if (!awal || e.pointerId !== awal.id) return;
+      awal = null;
+      simpan();
+    };
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(n => el.addEventListener(n, selesai));
+  }
+
+  // geser: tahan di judul / tombol ✥ (tombol — dan ✕ tetap bisa dipencet biasa)
+  tarik(header, (dx, dy, a) => { atur.x = a.x + dx; atur.y = a.y + dy; },
+    e => { const b = e.target.closest("button"); return !b || b.classList.contains("fc-geser"); });
+
+  // tepi kiri: lebar (tepi kanan tetap di tempat)
+  tarik(box.querySelector(".fc-kiri"), (dx, dy, a) => {
+    atur.w = batas(a.w - dx, 220, Math.min(380, a.x + a.w - 8));
+    atur.x = a.x + a.w - atur.w;
+    atur.y = a.y;
+  });
+  // tepi bawah: tinggi tombol
+  tarik(box.querySelector(".fc-bawah"), (dx, dy, a) => {
+    atur.h = batas(a.h + dy / 4, 30, 64);
+    atur.x = a.x;
+    atur.y = a.y;
+  });
+
+  // supaya geser kalkulator tidak ikut pindah halaman
+  ["touchstart", "touchmove", "touchend"].forEach(n =>
+    box.addEventListener(n, e => e.stopPropagation(), { passive: true }));
+  new MutationObserver(pasang).observe(box, { attributes: true, attributeFilter: ["class"] });
+  addEventListener("resize", pasang);
+})();
+
+// ==========================
+// KALKULATOR: BETULKAN ANGKA DI TENGAH
+// ==========================
+(() => {
+  const layar = document.getElementById("financeCalcDisplay");
+  if (!layar) return;
+  const ketik = document.createElement("div");
+  ketik.id = "calcKetik";
+  ketik.className = "finance-calc-display";
+  layar.after(ketik);
+  layar.hidden = true;
+
+  let kursor = null; // null = di ujung, angka = sesudah karakter ke-n
+
+  function gambar() {
+    let n = 0;
+    ketik.innerHTML = "";
+    for (const c of layar.value) {
+      const span = document.createElement("span");
+      span.textContent = c;
+      if (c !== ".") {
+        const i = ++n;
+        if (i === kursor) span.className = "pilih";
+        span.onclick = e => { e.stopPropagation(); kursor = i; gambar(); };
+      }
+      ketik.appendChild(span);
+    }
+    if (kursor === null) ketik.scrollLeft = ketik.scrollWidth;
+  }
+  ketik.onclick = () => { kursor = null; gambar(); };
+
+  const updateAsli = calcUpdate;
+  calcUpdate = () => { kursor = null; updateAsli(); gambar(); };
+
+  const rapikan = e => e
+    .replace(/[+\-*/]+(?=[+\-*/])/g, "")
+    .replace(/^[+*/]/, "")
+    .replace(/(^|[+\-*/])0+(?=\d)/g, "$1");
+
+  function ubah(baru, k) {
+    calcExpr = rapikan(baru);
+    calcUpdate();
+    kursor = k;
+    gambar();
+  }
+
+  const inputAsli = window.financeCalcInput;
+  const hapusAsli = window.financeCalcBackspace;
+  window.financeCalcBackspace = () => {
+    if (kursor === null) return hapusAsli();
+    if (kursor > 0) ubah(calcExpr.slice(0, kursor - 1) + calcExpr.slice(kursor), kursor - 1);
+  };
+  window.financeCalcInput = v => {
+    if (kursor === null || !/^\d$/.test(v)) return inputAsli(v);
+    ubah(calcExpr.slice(0, kursor) + v + calcExpr.slice(kursor), kursor + 1);
+  };
+  gambar();
+})();
