@@ -1,6 +1,6 @@
 // Notifikasi chat. Dimuat SETELAH chat.js.
 (() => {
-  const WORKER = ""; // <-- isi URL Cloudflare Worker, contoh "https://notif.namamu.workers.dev"
+  const WORKER = "https://notif.farzadani6.workers.dev";
   const PUB = "BAZJe7SBdJyQ6ytonXcG0B3OYaXCU6O3ywsIibgQAwcgnUkLRPzNPUb0iGarEnYH3D7l8ry_ifjW2dHVr2WPmaA";
   const CT = window.CT;
   if (!CT || !CT.siap) return;
