@@ -15,6 +15,10 @@
     if (sub && String(new Uint8Array(sub.options.applicationServerKey)) !== String(kunci())) { await sub.unsubscribe(); sub = null; }
     sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kunci() });
     await fb.setDoc(ref(CT.aku()), { sub: JSON.stringify(sub) });
+    // satu HP hanya boleh terdaftar atas satu nama
+    const semua = await fb.getDocs(fb.collection(db, "notif"));
+    for (const d of semua.docs)
+      if (d.id !== CT.aku() && JSON.parse(d.data().sub).endpoint === sub.endpoint) await fb.deleteDoc(ref(d.id));
   }
 
   const tombol = document.createElement("button");
