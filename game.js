@@ -1,8 +1,8 @@
 // Data dibagi lewat Firestore: game/penguin (field coin juga dipakai web utama)
 const config = {
-  apiKey: "AIzaSyBeubIUWKxtxShvHiQ9U7EKLDOWQanl3cw",
-  authDomain: "money-8fe40.firebaseapp.com",
-  projectId: "money-8fe40"
+  apiKey: "AIzaSyAX1h7TnXVfOIIabHCufqSOhTjpHVBMf3A",
+  authDomain: "duit-49cce.firebaseapp.com",
+  projectId: "duit-49cce"
 };
 import { clamp, current, mode, react, paint } from "./penguin.js";
 const $ = id => document.getElementById(id);
