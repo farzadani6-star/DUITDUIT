@@ -36,6 +36,7 @@ self.addEventListener("activate", (event) => {
 
 // FETCH (selalu cek server dulu → anti stuck versi lama)
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -47,4 +48,24 @@ self.addEventListener("fetch", (event) => {
       })
       .catch(() => caches.match(event.request))
   );
+});
+
+// NOTIFIKASI CHAT
+self.addEventListener("push", (event) => {
+  const d = event.data ? event.data.json() : {};
+  event.waitUntil((async () => {
+    const jendela = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (jendela.some((c) => c.focused)) return; // web sedang dibuka, tidak perlu notif
+    await self.registration.showNotification(d.judul || "Pesan baru", {
+      body: d.isi || "", icon: "./icon.png", tag: "chat", renotify: true, vibrate: [200, 100, 200]
+    });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const jendela = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    return jendela.length ? jendela[0].focus() : clients.openWindow("./");
+  })());
 });
