@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pindah data</title>
+<body style="font:16px/1.5 sans-serif;padding:20px">
+<h2>Salin data ke Firebase baru</h2>
+<p>Data lama hanya dibaca, tidak dihapus.</p>
+<button id="b" style="font-size:18px;padding:14px 24px">Salin sekarang</button>
+<pre id="log" style="white-space:pre-wrap"></pre>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+import { getFirestore, collection, doc, getDocsFromServer, setDoc } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
+const lama = getFirestore(initializeApp({
+  apiKey: "AIzaSyBeubIUWKxtxShvHiQ9U7EKLDOWQanl3cw",
+  authDomain: "money-8fe40.firebaseapp.com",
+  projectId: "money-8fe40",
+  storageBucket: "money-8fe40.firebasestorage.app",
+  messagingSenderId: "830856276517",
+  appId: "1:830856276517:web:33961825cfe06b8e8b6dcc",
+  measurementId: "G-W65YZSXDMX"
+}, "lama"));
+const baru = getFirestore(initializeApp({
+  apiKey: "AIzaSyAX1h7TnXVfOIIabHCufqSOhTjpHVBMf3A",
+  authDomain: "duit-49cce.firebaseapp.com",
+  projectId: "duit-49cce",
+  storageBucket: "duit-49cce.firebasestorage.app",
+  messagingSenderId: "833957470537",
+  appId: "1:833957470537:web:77770c527d96c17f087a98"
+}, "baru"));
+const tulis = t => document.getElementById("log").textContent += t + "\n";
+const b = document.getElementById("b");
+b.onclick = async () => {
+  b.disabled = true;
+  document.getElementById("log").textContent = "";
+  let gagal = 0;
+  for (const nama of ["transaksi", "tagihan", "paylater", "goals", "cart", "gallery", "chat", "lokasi", "game"]) {
+    try {
+      const asal = await getDocsFromServer(collection(lama, nama));
+      // yang sudah ada di proyek baru dilewati, jadi aman diulang
+      const ada = new Set((await getDocsFromServer(collection(baru, nama))).docs.map(d => d.id));
+      let n = 0;
+      for (const d of asal.docs) if (!ada.has(d.id)) { await setDoc(doc(baru, nama, d.id), d.data()); n++; }
+      tulis(`${nama}: ${asal.size} data lama, ${n} disalin`);
+    } catch (e) { gagal++; tulis(`${nama}: GAGAL (${e.code || e.message})`); }
+  }
+  tulis(gagal ? "Ada yang gagal. Screenshot halaman ini." : "SELESAI");
+  b.disabled = false;
+};
+</script>
