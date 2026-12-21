@@ -1,0 +1,6 @@
+{
+  "appId": "com.duitduit.lokasi",
+  "appName": "Lokasi Kita",
+  "webDir": "www",
+  "android": { "useLegacyBridge": true }
+}

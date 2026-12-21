@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lokasi Kita</title>
+<style>
+  body{margin:0;padding:48px 24px;font-family:sans-serif;background:#fff0f7;color:#8a2352;text-align:center}
+  select,button{display:block;width:100%;min-height:52px;margin:14px 0;border-radius:999px;font-size:17px}
+  select{border:2px solid #ff9ec6;background:#fff;color:#8a2352;padding:0 16px}
+  button{border:0;background:#d63b7e;color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<h1>💌 Lokasi Kita</h1>
+<select id="saya">
+  <option value="">HP ini punya…</option>
+  <option value="surere">🐈‍⬛ Surere</option>
+  <option value="sulala">🐈 Sulala</option>
+</select>
+<button id="tombol">Mulai berbagi 💕</button>
+<p id="info">Berbagi lokasi mati.</p>
+<script>
+  const { BackgroundGeolocation: Geo, CapacitorHttp: Http, LocalNotifications: Notif } = Capacitor.Plugins;
+  const DASAR = "https://firestore.googleapis.com/v1/projects/duit-49cce/databases/(default)/documents/lokasi/";
+  const KEY = "?key=AIzaSyAX1h7TnXVfOIIabHCufqSOhTjpHVBMf3A";
+  const sel = document.getElementById("saya"), btn = document.getElementById("tombol");
+  const info = t => document.getElementById("info").textContent = t;
+  let idPantau = null, terakhir = 0;
+
+  sel.value = localStorage.getItem("saya") || "";
+  sel.onchange = () => localStorage.setItem("saya", sel.value);
+
+  async function minta(method, data) {
+    const r = await Http.request({ method, url: DASAR + sel.value + KEY,
+      headers: { "Content-Type": "application/json" }, data });
+    if (r.status >= 300) throw new Error("kode " + r.status);
+  }
+
+  async function terima(lok, err) {
+    if (err) {
+      if (err.code === "NOT_AUTHORIZED") { info("Izinkan lokasi dulu di Pengaturan."); Geo.openSettings(); }
+      else info("Lokasi belum ketemu…");
+      return;
+    }
+    if (idPantau === null || Date.now() - terakhir < 20000) return;
+    terakhir = Date.now();
+    try {
+      await minta("PATCH", { fields: {
+        lat: { doubleValue: lok.latitude },
+        lng: { doubleValue: lok.longitude },
+        waktu: { integerValue: String(Date.now()) }
+      } });
+      info("Terkirim " + new Date().toLocaleTimeString("id-ID"));
+    } catch (e) { info("Gagal kirim: " + e.message); }
+  }
+
+  btn.onclick = async () => {
+    if (!sel.value) return info("Pilih dulu HP ini punya siapa.");
+    btn.disabled = true;
+    try {
+      if (idPantau === null) {
+        await Notif.requestPermissions();
+        terakhir = 0;
+        info("Mencari lokasi…");
+        idPantau = await Geo.addWatcher({
+          backgroundTitle: "Lokasi Kita aktif",
+          backgroundMessage: "Lokasimu sedang dibagikan",
+          requestPermissions: true,
+          stale: false,
+          distanceFilter: 10
+        }, terima);
+        btn.textContent = "Berhenti berbagi";
+        sel.disabled = true;
+      } else {
+        await Geo.removeWatcher({ id: idPantau });
+        idPantau = null;
+        btn.textContent = "Mulai berbagi 💕";
+        sel.disabled = false;
+        await minta("DELETE");
+        info("Berbagi lokasi dimatikan.");
+      }
+    } catch (e) { info("Gagal: " + e.message); }
+    btn.disabled = false;
+  };
+</script>
+</body>
+</html>
