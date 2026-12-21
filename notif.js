@@ -1,7 +1,7 @@
 // Notifikasi chat. Dimuat SETELAH chat.js.
 (() => {
-  const WORKER = ""; // <-- isi URL Cloudflare Worker, contoh "https://notif.namamu.workers.dev"
-  const PUB = "BNcRIqiXIlF8LuF5naF26x8vAMp2wis-iMf83fvb9q36rO2xo4v8AWssQc_rTq5qud3LYnO9W26d1qjUDkEu8T0";
+  const WORKER = "https://notif.farzadani6.workers.dev"; // <-- isi URL Cloudflare Worker, contoh "https://notif.namamu.workers.dev"
+  const PUB = "BAZJe7SBdJyQ6ytonXcG0B3OYaXCU6O3ywsIibgQAwcgnUkLRPzNPUb0iGarEnYH3D7l8ry_ifjW2dHVr2WPmaA";
   const CT = window.CT;
   if (!CT || !CT.siap) return;
   const { $, toast, NAMA } = CT;
@@ -10,7 +10,10 @@
 
   async function daftar() {
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kunci() });
+    let sub = await reg.pushManager.getSubscription();
+    // daftar ulang kalau kuncinya sudah diganti
+    if (sub && String(new Uint8Array(sub.options.applicationServerKey)) !== String(kunci())) { await sub.unsubscribe(); sub = null; }
+    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kunci() });
     await fb.setDoc(ref(CT.aku()), { sub: JSON.stringify(sub) });
   }
 
