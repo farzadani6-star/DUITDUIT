@@ -28,6 +28,30 @@
     try { await daftar(); toast("Notifikasi aktif"); }
     catch (e) { console.error(e); toast("Gagal mengaktifkan notifikasi"); }
   };
+  // tes: kirim notif ke HP ini sendiri dan laporkan tiap langkah
+  const tes = document.createElement("button");
+  tes.type = "button"; tes.className = "ct-simpan"; tes.textContent = "Tes notifikasi";
+  tes.style.marginBottom = "10px";
+  tombol.after(tes);
+  tes.onclick = async () => {
+    const hasil = [];
+    try {
+      if (!CT.siap()) throw new Error("Pilih nama dulu");
+      hasil.push("Nama: " + CT.aku(), "Izin: " + (await Notification.requestPermission()));
+      await daftar();
+      hasil.push("Daftar: berhasil");
+      const snap = await fb.getDocs(fb.collection(db, "notif"));
+      hasil.push("Terdaftar: " + snap.docs.map(d => d.id).join(", "));
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification("Tes 1 (dari HP)", { body: "Notif lokal", icon: "./icon.png" });
+      hasil.push("Tes 1: dikirim");
+      const sub = await reg.pushManager.getSubscription();
+      const r = await fetch(WORKER, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sub, judul: "Tes 2 (dari server)", isi: "Notif lewat Worker" }) });
+      hasil.push("Tes 2: kode " + r.status + " / " + (await r.text()).slice(0, 60));
+    } catch (e) { hasil.push("ERROR: " + (e.message || e)); }
+    alert(hasil.join("\n"));
+  };
   // ganti pemilik HP: daftarkan ulang atas nama yang baru
   document.querySelectorAll(".ct-seg button").forEach(b => b.addEventListener("click", () => {
     if (window.Notification?.permission === "granted") daftar().catch(console.error);
