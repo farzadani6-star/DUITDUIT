@@ -3302,7 +3302,7 @@ td button {
 #page-laporan .trx-aksi button { margin: 0; padding: 4px 10px; background: none; border: 0; color: #94a3b8; font: inherit; font-size: 11px; }
 #page-laporan #tbody td.trx-kosong { padding: 24px 0; color: #94a3b8; text-align: center; }
 
-#form.lap-panel #buktiBtn { grid-column: auto; background: #0f172a; border: 1px dashed #60a5fa; }
+#form.lap-panel #buktiBtn { grid-column: 1 / -1; background: #0f172a; border: 1px dashed #60a5fa; }
 #form.lap-panel #buktiInput, #form.lap-panel [hidden] { display: none; }
 #form.lap-panel #buktiStatus { grid-column: 1 / -1; border: 0; background: none; padding: 0; color: #cbd5e1; font-size: 12px; }
 

@@ -447,6 +447,11 @@ if(selectedDate){
   const [year, month, day] =
     selectedDate.split("-");
 
+  // jam dari input; kalau kosong pakai jam sekarang
+  const [jam, menit] = jamInput.value
+    ? jamInput.value.split(":")
+    : [now.getHours(), now.getMinutes()];
+
   finalTanggal = new Date(
 
     year,
@@ -455,9 +460,9 @@ if(selectedDate){
 
     day,
 
-    now.getHours(),
+    jam,
 
-    now.getMinutes(),
+    menit,
 
     now.getSeconds()
 
@@ -506,6 +511,7 @@ const item = {
   }
 
   form.reset();
+  resetWaktu();
   kategoriSelect.style.display = "none";
 });
 
@@ -516,6 +522,8 @@ function editData(id) {
   const item = data.find(d => d.id === id);
   if (!item) return;
 
+  isiWaktu(new Date(item.tanggal));
+  tanggalInput.dataset.manual = jamInput.dataset.manual = "1";
   ketInput.value = item.ket;
   jumlahInput.value = formatRupiah(item.jumlah);
   tipeSelect.value = item.tipe;
@@ -2331,9 +2339,31 @@ function renderTagihan() {
 
 const tanggalInput = document.getElementById("tanggalInput");
 
-if (tanggalInput) {
-  tanggalInput.value = new Date().toISOString().split("T")[0];
+const jamInput = document.getElementById("jamInput");
+
+// isi tanggal & jam (waktu HP), kecuali yang sudah diubah manual
+function isiWaktu(d) {
+  const p = n => String(n).padStart(2, "0");
+  if (d || !tanggalInput.dataset.manual) {
+    const t = d || new Date();
+    tanggalInput.value = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+  }
+  if (d || !jamInput.dataset.manual) {
+    const t = d || new Date();
+    jamInput.value = `${p(t.getHours())}:${p(t.getMinutes())}`;
+  }
 }
+
+function resetWaktu() {
+  delete tanggalInput.dataset.manual;
+  delete jamInput.dataset.manual;
+  isiWaktu();
+}
+
+[tanggalInput, jamInput].forEach(el =>
+  el.addEventListener("input", () => (el.dataset.manual = "1")));
+resetWaktu();
+setInterval(isiWaktu, 15000);
 
 function setPage(page) {
   const index = pages.indexOf(page);
@@ -5583,7 +5613,7 @@ async function scanBukti(input) {
     }
     document.getElementById("jumlah").value = r.jumlah.toLocaleString("id-ID");
     if (r.ket) document.getElementById("ket").value = r.ket;
-    if (r.tanggal) document.getElementById("tanggalInput").value = r.tanggal;
+    if (r.tanggal) { tanggalInput.value = r.tanggal; tanggalInput.dataset.manual = "1"; }
     const tipe = document.getElementById("tipe");
     tipe.value = r.tipe;
     tipe.dispatchEvent(new Event("change"));
